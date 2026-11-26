@@ -48,7 +48,7 @@ const PORT = process.env.PORT || 3000;
 app.use(helmet());
 
 // Logging middleware early to capture all requests
-app.use(morgan('dev'));
+app.use(morgan('combined'));
 
 // Parse JSON bodies
 app.use(express.json());
