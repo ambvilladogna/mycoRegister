@@ -1,6 +1,7 @@
 const { initializeDB } = require('./db');
 const { createUserManager } = require('./userManager');
 const { createAllowedEmailManager } = require('./allowedEmailManager');
+const log = require('../utils/logger');
 
 const admin = process.env.COUCHDB_ADMIN;
 const password = process.env.COUCHDB_PASSWORD;
@@ -132,10 +133,10 @@ const cleanupExpiredTokens = async (db) => {
       }
     }
 
-    console.log(`Token cleanup completed at ${new Date().toISOString()}:`, results);
+    log.info(`Token cleanup completed at ${new Date().toISOString()}: ${JSON.stringify(results)}`);
     return results;
   } catch (error) {
-    console.error('Error during token cleanup:', error);
+    log.error(`Error during token cleanup: ${JSON.stringify(error)}`);
     throw error;
   }
 };
@@ -151,14 +152,14 @@ const cleanupExpiredTokens = async (db) => {
 const startTokenCleanup = (db, options = {}) => {
   const { hour = 2, minute = 0 } = options; // Default to 2:00 AM
 
-  console.log(`Scheduling token cleanup to run daily at ${hour}:${minute < 10 ? '0' + minute : minute}`);
+  log.info(`Scheduling token cleanup to run daily at ${hour}:${minute < 10 ? '0' + minute : minute}`);
 
   // Schedule the cleanup to run daily
   const timer = scheduleDaily(async () => {
     try {
       await cleanupExpiredTokens(db);
     } catch (error) {
-      console.error('Failed to clean up expired tokens:', error);
+      log.error(`Failed to clean up expired tokens: ${JSON.stringify(error)}`);
     }
   }, hour, minute);
 

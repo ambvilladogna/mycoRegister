@@ -1,5 +1,6 @@
 const nodemailer = require('nodemailer');
 require('dotenv').config();
+const log = require('../utils/logger');
 
 // Email configuration using environment variables
 let transporter;
@@ -119,92 +120,3 @@ module.exports = {
   generateVerificationEmailHTML,
   generatePasswordResetEmailHTML
 };
-
-/*
- * OAUTH2 utils
-
-
-const initializeEmailTransporter = () => {
-  transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-      type: 'OAuth2',
-      user: process.env.EMAIL_USER,
-      clientId: process.env.CLIENT_ID,
-      clientSecret: process.env.CLIENT_SECRET,
-      refreshToken: process.env.REFRESH_TOKEN
-      // let nodemailer handle access token refresh automatically
-      // accessToken: process.env.ACCESS_TOKEN
-    }
-  });
-  testGmailAuth();
-
-};
-
-const initializeEmailTransporter = () => {
-  console.log('Initializing email transporter...');
-
-  // Validate environment variables
-  const requiredVars = ['EMAIL_USER', 'CLIENT_ID', 'CLIENT_SECRET', 'REFRESH_TOKEN'];
-  const missing = requiredVars.filter(varName => !process.env[varName]);
-
-  if (missing.length > 0) {
-    throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
-  }
-
-  transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-      type: 'OAuth2',
-      user: process.env.EMAIL_USER,
-      clientId: process.env.CLIENT_ID,
-      clientSecret: process.env.CLIENT_SECRET,
-      refreshToken: process.env.REFRESH_TOKEN,
-      // Don't set accessToken - let nodemailer generate it
-    },
-    debug: true, // Enable debug mode
-    logger: true // Enable logging
-  });
-
-console.log('Email transporter initialized');
-  // testGmailAuth();
-
-};
-
-
-  * Test Gmail OAuth2 configuration
-  * This function checks if the transporter is initialized and verifies the connection.
-  * It also sends a test email to the configured email address.
-
-const testGmailAuth = async () => {
-  console.log('Testing Gmail OAuth2 configuration...');
-  console.log('EMAIL_USER:', process.env.EMAIL_USER);
-  console.log('CLIENT_ID:', process.env.CLIENT_ID ? 'Set' : 'Missing');
-  console.log('CLIENT_SECRET:', process.env.CLIENT_SECRET ? 'Set' : 'Missing');
-  console.log('REFRESH_TOKEN:', process.env.REFRESH_TOKEN ? 'Set (length: ' + process.env.REFRESH_TOKEN.length + ')' : 'Missing');
-
-  try {
-    if (!transporter) {
-      initializeEmailTransporter();
-    }
-
-    // Test the connection
-    await transporter.verify();
-    console.log('✅ Gmail connection verified successfully');
-
-    // Send a test email to yourself
-    const testResult = await transporter.sendMail({
-      from: `Test <${process.env.EMAIL_USER}>`,
-      to: process.env.EMAIL_USER, // Send to yourself
-      subject: 'OAuth2 Test Email',
-      html: '<p>This is a test email to verify OAuth2 setup.</p>'
-    });
-
-    console.log('✅ Test email sent successfully:', testResult.messageId);
-
-  } catch (error) {
-    console.error('❌ Gmail test failed:', error.message);
-    console.error('Full error:', error);
-  }
-};
-*/

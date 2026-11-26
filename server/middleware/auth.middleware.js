@@ -69,6 +69,8 @@ const adminMiddleware = (req, res, next) => {
  * @param {Object} res - Express response object
  * @param {Function} next - Express next middleware function
  */
+const log = require('../utils/logger');
+
 const adminAuditMiddleware = (req, res, next) => {
     // Only proceed if user is authenticated and an admin
     if (!req.user || req.user.role !== 'admin') {
@@ -89,7 +91,7 @@ const adminAuditMiddleware = (req, res, next) => {
     };
     
     // You could implement logging to database, file, or external service
-    console.log('ADMIN ACTION:', JSON.stringify(adminAction));
+    log.info(`ADMIN ACTION: ${JSON.stringify(adminAction)}`);
     
     // Continue to the next middleware/controller
     next();

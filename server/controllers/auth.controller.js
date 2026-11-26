@@ -1,6 +1,7 @@
 const authService = require('../services/auth.service');
 const { successResponse, errorResponse } = require('../utils/response.utils');
 const { expiresIn } = require('../config/jwt');
+const log = require('../utils/logger');
 
 /**
  * Controller for user login
@@ -285,7 +286,7 @@ const changePassword = async (req, res) => {
 
         return successResponse(res, 200, 'Password modificata.');
     } catch (error) {
-        console.log(error.message);
+        log.error(error.message);
         if (error.message === 'Password attuale non valida.') {
             return errorResponse(res, 400, error.message);
         }

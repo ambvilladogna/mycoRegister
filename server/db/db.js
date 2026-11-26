@@ -1,5 +1,6 @@
 // db.js - Database connection module
 const nano = require('nano');
+const log = require('../utils/logger');
 
 /**
  * Initializes the CouchDB connection and ensures necessary databases exist
@@ -17,7 +18,7 @@ const initializeDB = async (url) => {
   const dbList = await connection.db.list();
   if (!dbList.includes(DB_NAME)) {
     await connection.db.create(DB_NAME);
-    console.log(`Database '${DB_NAME}' created`);
+    log.info(`Database '${DB_NAME}' created`);
   }
 
   // Connect to our database
@@ -54,7 +55,7 @@ const createIndexes = async (db) => {
   }).catch(err => {
     // Ignore if index already exists
     if (err.error !== 'index_exists') {
-      console.error('Error creating type index:', err);
+      log.error(`Error creating type index: ${JSON.stringify(err)}`);
     }
   });
 
@@ -64,7 +65,7 @@ const createIndexes = async (db) => {
     name: 'email-index'
   }).catch(err => {
     if (err.error !== 'index_exists') {
-      console.error('Error creating email index:', err);
+      log.error(`Error creating email index: ${JSON.stringify(err)}`);
     }
   });
 
@@ -74,10 +75,10 @@ const createIndexes = async (db) => {
     name: 'username-index'
   }).catch(err => {
     if (err.error !== 'index_exists') {
-      console.error('Error creating username index:', err);
+      log.error(`Error creating username index: ${JSON.stringify(err)}`);
     }
   });
-  console.log(`Database indexes created`);
+  log.info(`Database indexes created`);
 };
 
 module.exports = { initializeDB };

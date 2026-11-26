@@ -11,6 +11,8 @@ require('dotenv').config();
 // Initialize email transporter
 const { initializeEmailTransporter } = require('./utils/email.utils');
 const { initDb } = require('./db/userDb');
+const log = require('./utils/logger');
+
 
 // Check for env variables
 const envVars = [
@@ -33,7 +35,7 @@ let missingVars = false;
 envVars.forEach((el) => {
   if (!process.env[el]) {
     missingVars = true;
-    console.log(`"${el}" not present in .env file`);
+    log.error(`"${el}" not present in .env file`);
   }
 });
 if (missingVars) process.exit(1);
@@ -47,8 +49,10 @@ const PORT = process.env.PORT || 3000;
 // Apply security middleware
 app.use(helmet());
 
+app.set('trust proxy', 'loopback');
+
 // Logging middleware early to capture all requests
-app.use(morgan('combined'));
+app.use(morgan('[:date[iso]] - :remote-addr  ":method :url HTTP/:http-version" :status :res[content-length] ":referrer" ":user-agent"'));
 
 // Parse JSON bodies
 app.use(express.json());
@@ -76,17 +80,20 @@ app.get('*path', (req, res) => {
 // Apply error handling middleware
 app.use(errorMiddleware);
 
+log.info('Starting MycoRegister server...');
+
 // init db
 initDb();
+log.info('Database initialized');
 
 // Email transport
 initializeEmailTransporter();
-console.log('Email service initialized');
+log.info('Email service initialized');
 
 
 // Start the server
 app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+  log.info(`Server running on port ${PORT}`);
 });
 
 module.exports = app;
