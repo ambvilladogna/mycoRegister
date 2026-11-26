@@ -15,6 +15,7 @@ PURGE_URLS="${PURGE_URLS:-}"
 MASTER_SHA=""
 MERGED=0
 PUSHED=0
+PUSH_LOG=""
 
 log()  { echo "$@"; }
 die()  { echo "Error: $*" >&2; exit 1; }
@@ -23,6 +24,7 @@ warn() { echo "Warning: $*" >&2; }
 cleanup() {
     local code=$?
     trap - EXIT
+    [ -z "$PUSH_LOG" ] || rm -f "$PUSH_LOG"
     if [ "$code" -ne 0 ]; then
         echo "--- Build FAILED (exit $code): restoring repository state ---" >&2
         # Abort a half-done merge, if any
@@ -79,9 +81,9 @@ fi
 
 # --- 1. Syncing tags with remotes ------------------------------------------------
 log "1. Syncing tags with remotes..."
-git push --tags "$ORIGIN_REMOTE" "$DEV_BRANCH"     || warn "Failed to push --tags$DEV_BRANCH to $ORIGIN_REMOTE."
-git push --tags "$ORIGIN_REMOTE" "$RELEASE_BRANCH" || warn "Failed to push --tags$RELEASE_BRANCH to $ORIGIN_REMOTE."
-git push --tags "$ORIGIN_GITHUB" "$RELEASE_BRANCH" || warn "Failed to push --tags$RELEASE_BRANCH to $ORIGIN_GITHUB."
+git push --tags "$ORIGIN_REMOTE" "$DEV_BRANCH"     || warn "Failed to push tags/$DEV_BRANCH to $ORIGIN_REMOTE."
+git push --tags "$ORIGIN_REMOTE" "$RELEASE_BRANCH" || warn "Failed to push tags/$RELEASE_BRANCH to $ORIGIN_REMOTE."
+git push --tags "$ORIGIN_GITHUB" "$RELEASE_BRANCH" || warn "Failed to push tags/$RELEASE_BRANCH to $ORIGIN_GITHUB."
 
 # --- 2. Merge dev into master ----------------------------------------------------
 log "2. Merging $DEV_BRANCH into $RELEASE_BRANCH..."
@@ -92,8 +94,18 @@ git merge "$DEV_BRANCH" --no-ff -m "Merge branch '$DEV_BRANCH' into $RELEASE_BRA
 
 # --- 3. Push to production -------------------------------------------------------
 log "3. Pushing $RELEASE_BRANCH to $PROD_REMOTE..."
-git push "$PROD_REMOTE" "$RELEASE_BRANCH"
+PUSH_LOG=$(mktemp)
+# --follow-tags: annotated tags reachable from master reach production too, so the
+# hook's `git describe` gives the same version string as dev. pipefail makes a
+# rejected push abort here with PUSHED=0 (the trap then resets local master).
+git push --follow-tags "$PROD_REMOTE" "$RELEASE_BRANCH" 2>&1 | tee "$PUSH_LOG"
+# From here on production's master ref HAS moved: never reset local master.
 PUSHED=1
+# git ignores the exit status of post-receive, so the hook reports success with a
+# "DEPLOY_OK <release>" line. Without it the build/restart failed (or was rolled back).
+if ! grep -Eq '^remote: +DEPLOY_OK ' "$PUSH_LOG"; then
+    die "Production accepted $RELEASE_BRANCH but the deploy hook did not report DEPLOY_OK (see 'remote:' output above); Cloudflare NOT purged. After fixing the cause run on the production host: \$HOME/git/mycoRegister/hooks/post-receive --redeploy"
+fi
 
 # --- 4. Back to dev, sync remotes (non-fatal: production is already updated) -----
 log "4. Syncing remote branches..."
