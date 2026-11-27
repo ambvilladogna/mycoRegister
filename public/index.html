@@ -193,16 +193,16 @@
                                             class="clear-form-input-btn hidden">&times;</button>
                                     </div>
                                 </div>
-                                <div class="form-row" id="gpsCoordinatesRow" style="display: none;">
+                                <div class="form-row is-hidden" id="gpsCoordinatesRow">
                                     <div class="form-group">
                                         <label for="localityCoordinates">Coordinate</label>
-                                        <div style="display: flex; align-items: center; gap: 8px;">
+                                        <div class="gps-input-container">
                                             <input type="text" id="gpsCoordinates" name="gpsCoordinates"
-                                                placeholder="Acquisizione coordinate..." readonly style="flex: 1;">
+                                                placeholder="Acquisizione coordinate..." readonly class="flex1">
                                             <button type="button" id="refreshGPS" class="btn secondary"
-                                                style="padding: 8px 12px; min-width: auto;"
+                                                class="refresh-gps-btn"
                                                 title="Aggiorna coordinate">🔄</button>
-                                            <span id="gpsStatus" style="font-size: 0.9em; color: #666;"></span>
+                                            <span id="gpsStatus" class="gps-status"></span>
                                         </div>
                                     </div>
                                 </div>
@@ -213,7 +213,7 @@
                                         <button type="button" id="clear-localityElevation"
                                             class="clear-form-input-btn hidden">&times;</button>
                                     </div>
-                                    <div class="form-group" style="position:relative">
+                                    <div class="form-group" class="position-relative">
                                         <label for="localityCoordinates">Coordinate</label>
                                         <input type="text" id="localityCoordinates" name="localityCoordinates"
                                             placeholder="e.g., 45.123, -122.456">
@@ -288,7 +288,7 @@
             <div class="filter-container">
                 <div class="filter-row">
                     <div class="filter-data">
-                        <select id="data-type" style="background-color: white;">
+                        <select id="data-type" class="background-white">
                             <option value="collected">Raccolti</option>
                             <option value="exsiccata">Exsiccata</option>
                             <option value="census">Censiti</option>
@@ -326,7 +326,7 @@
                     <span id="docs-count">0 docs</span>
                     <div class="hint-icon dtooltip hidden" id="table-info-tooltip"
                         data-tooltip="Visualizzazione dei primi 500 risultati. Prova a restringere i filtri per risultati più mirati. Per esempio in 'cerca per parola chiave' prova con 'amanita' oppure 'Boletus' oppure '2025 luglio Spiazzi'.">
-                        <b style="color: red">⚠</b>
+                        <b class="color-red">⚠</b>
                     </div>
                 </div>
                 <div class="table-cmd">

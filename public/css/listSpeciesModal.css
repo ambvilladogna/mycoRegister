@@ -1,0 +1,47 @@
+.is-hidden {
+  display: none;
+}
+
+.search-radius-container {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.search-radius-button-right {
+  flex-shrink: 0;
+  padding: 0 8px;
+  font-size: 1.5rem;
+  line-height: 1;
+  height: 38px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: #333;
+  margin-right: 5px;
+}
+
+.search-radius-button-left {
+  flex-shrink: 0;
+  padding: 0 8px;
+  font-size: 1.5rem;
+  line-height: 1;
+  height: 38px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: #333;
+  margin-left: 5px;
+}
+
+.search-radius-input {
+  flex-grow: 1;
+  text-align: center;
+}
+
+.search-radius-map {
+  height: 400px;
+  width: 100%;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+}

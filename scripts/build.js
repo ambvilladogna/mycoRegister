@@ -113,6 +113,14 @@ function copyLeafletAssets() {
   console.log('Copied leaflet.css + images from node_modules/leaflet');
 }
 
+// Copy static css for reports
+function copyStaticCss() {
+  const source = path.join(root, 'public/css');
+  const dest = path.join(publicDist, 'css');
+  fs.copyFileSync(path.join(source, 'species-report.css'), path.join(dest, 'species-report.css'));
+  console.log('Copied species-report.css from public/css');
+}
+
 function copyStatic() {
   // everything except public/js and public/css, which esbuild produces
   fs.cpSync(publicSrc, publicDist, {
@@ -161,6 +169,7 @@ async function build() {
   copyStatic();
   copyLeafletAssets();
   await buildCss();
+  copyStaticCss();
   await buildClient();
   injectPrecacheList(); // needs the final file tree
   injectSwVersion();

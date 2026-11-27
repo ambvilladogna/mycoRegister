@@ -130,42 +130,11 @@ function promptUserToUpdate(registration) {
     const updateBanner = document.createElement('div');
     updateBanner.id = 'update-banner';
     updateBanner.innerHTML = `
-        <div style="
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 12px 20px;
-            text-align: center;
-            z-index: 9999;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        ">
+        <div class="update-banner">
             <span>🚀 Nuova versione disponibile!</span>
             <div>
-                <button id="update-now" style="
-                    background: rgba(255,255,255,0.2);
-                    border: 1px solid rgba(255,255,255,0.3);
-                    color: white;
-                    padding: 6px 12px;
-                    border-radius: 4px;
-                    cursor: pointer;
-                    margin-left: 10px;
-                    font-size: 14px;
-                ">Aggiorna ora</button>
-                <button id="update-later" style="
-                    background: transparent;
-                    border: none;
-                    color: rgba(255,255,255,0.8);
-                    cursor: pointer;
-                    margin-left: 10px;
-                    font-size: 14px;
-                ">Più tardi</button>
+                <button id="update-now" class="button-update-now">Aggiorna ora</button>
+                <button id="update-later" class="button-update-later">Più tardi</button>
             </div>
         </div>
     `;
@@ -218,18 +187,7 @@ function performUpdate(registration) {
 function showUpdateAppliedMessage() {
     const message = document.createElement('div');
     message.innerHTML = `
-        <div style="
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            background: #4CAF50;
-            color: white;
-            padding: 12px 20px;
-            border-radius: 4px;
-            z-index: 10000;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
-        ">
+        <div class="update-applied-message">
             ✅ Aggiornamento applicato!
         </div>
     `;

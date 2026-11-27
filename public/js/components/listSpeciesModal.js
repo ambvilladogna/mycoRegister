@@ -2,6 +2,8 @@
 import L from 'leaflet';
 import ModalUtils from '../utils/modal.js';
 
+const cssUrl = new URL('/css/species-report.css', window.location.origin).href;
+
 const THUNDERFOREST_API_KEY = __THUNDERFOREST_API_KEY__;
 
 const listSpeciesModal = {
@@ -166,123 +168,7 @@ const listSpeciesModal = {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Lista Specie Fungine - ${dateRange}</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: #f8f9fa;
-            color: #333;
-            line-height: 1.6;
-            padding: 20px;
-        }
-
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            background: white;
-            border-radius: 8px;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
-            overflow: hidden;
-        }
-
-        .header {
-            text-align: center;
-            padding: 30px 20px;
-            background-color: #2c5530;
-            color: white;
-        }
-
-        .header h1 {
-            font-size: 2.2em;
-            margin-bottom: 10px;
-        }
-
-        .header p {
-            font-size: 1.1em;
-            opacity: 0.9;
-        }
-
-        .stats {
-            padding: 20px;
-            background-color: #f8f9fa;
-            border-bottom: 1px solid #dee2e6;
-            text-align: center;
-            color: #495057;
-        }
-
-        .species-list {
-            padding: 20px 0;
-        }
-
-        .species-item {
-            padding: 15px 30px;
-            border-bottom: 1px solid #f0f0f0;
-        }
-
-        .species-item:last-child {
-            border-bottom: none;
-        }
-
-        .species-name {
-            font-size: 1.1em;
-            font-weight: 600;
-            color: #2c5530;
-            margin-bottom: 5px;
-        }
-
-        .species-name .genus {
-            font-style: italic;
-        }
-
-        .species-name .species {
-            font-style: italic;
-        }
-
-        .species-lineage {
-            font-size: 0.9em;
-            color: #6c757d;
-            margin-bottom: 5px;
-        }
-        .synonym-info {
-            background-color: #fff3cd;
-            padding: 8px 12px;
-            border-left: 4px solid #ffc107;
-            border-radius: 4px;
-            font-size: 0.9em;
-            color: #856404;
-            margin-top: 8px;
-        }
-
-        .synonym-label {
-            font-weight: 600;
-        }
-
-        .footer {
-            padding: 20px;
-            background-color: #f8f9fa;
-            text-align: center;
-            color: #6c757d;
-            font-size: 0.9em;
-            border-top: 1px solid #dee2e6;
-        }
-
-        @media print {
-            body {
-                background-color: white;
-                padding: 0;
-            }
-            
-            .container {
-                box-shadow: none;
-                max-width: none;
-            }
-        }
-    </style>
+    <link rel="stylesheet" href="${cssUrl}"></link>
 </head>
 
 <body>
@@ -685,7 +571,7 @@ const listSpeciesModal = {
               <div id="locality-container"></div>
           </div>
           
-          <div id="map-search-container" style="display: none;">
+          <div id="map-search-container" class="is-hidden">
               <div class="form-group">
                   <label for="area-desc">Descrizione:</label>
                   <input type="text" id="area-desc" name="area-desc" placeholder="Dai un nome all'area di ricerca">
@@ -697,15 +583,15 @@ const listSpeciesModal = {
               <div class="form-group">
                   <label for="search-radius">Raggio di ricerca (km):</label>
                   
-                  <div style="display: flex; align-items: center; width: 100%;">
-                      <button type="button" id="decrement-radius" style="flex-shrink: 0; padding: 0 8px; font-size: 1.5rem; line-height: 1; height: 38px; border: none; background: none; cursor: pointer; color: #333; margin-right: 5px;">-</button>
-                      <input type="number" id="search-radius" name="search-radius" min="0.1" step="0.1" value="0.5" style="flex-grow: 1; text-align: center;">
-                      <button type="button" id="increment-radius" style="flex-shrink: 0; padding: 0 8px; font-size: 1.5rem; line-height: 1; height: 38px; border: none; background: none; cursor: pointer; color: #333; margin-left: 5px;">+</button>
+                  <div class="search-radius-container">
+                      <button type="button" id="decrement-radius" class="search-radius-button-right">-</button>
+                      <input type="number" id="search-radius" name="search-radius" min="0.1" step="0.1" value="0.5" class="search-radius-input">
+                      <button type="button" id="increment-radius" class="search-radius-button-left">+</button>
                   </div>
               </div>
               <div class="form-group">
                   <label>Clicca sulla mappa per selezionare il centro della ricerca</label>
-                  <div id="map" style="height: 400px; width: 100%; border: 1px solid #ddd; border-radius: 4px;"></div>
+                  <div id="map" class="search-radius-map"></div>
               </div>
           </div>
           
