@@ -180,12 +180,12 @@ class LoginComponent {
     this.hideMessages();
     const messageEl = document.getElementById(`auth-${type}-message`);
     messageEl.textContent = message;
-    messageEl.style.display = 'block';
+    messageEl.classList.toggle('hidden', false);
   }
 
   hideMessages() {
-    document.getElementById('auth-success-message').style.display = 'none';
-    document.getElementById('auth-error-message').style.display = 'none';
+    document.getElementById('auth-success-message').classList.toggle('hidden', true);
+    document.getElementById('auth-error-message').classList.toggle('hidden', true);
   }
 
   async handleLogin(event) {

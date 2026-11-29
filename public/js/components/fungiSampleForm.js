@@ -158,22 +158,14 @@ class FungiSampleForm {
 
     // Create autocomplete container
     const autocompleteContainer = document.createElement('div');
-    autocompleteContainer.className = 'autocomplete-container';
-    autocompleteContainer.style.display = 'none';
-    autocompleteContainer.style.position = 'absolute';
-    autocompleteContainer.style.width = '100%';
-    autocompleteContainer.style.maxHeight = '200px';
-    autocompleteContainer.style.overflowY = 'auto';
-    autocompleteContainer.style.backgroundColor = '#fff';
-    autocompleteContainer.style.border = '1px solid #ddd';
-    autocompleteContainer.style.borderTop = 'none';
-    autocompleteContainer.style.zIndex = '1000';
+    autocompleteContainer.classList.add('hidden');
+    autocompleteContainer.classList.add('autocomplete-container');
 
     // Store reference to container on the input element
     inputElement.autocompleteContainer = autocompleteContainer;
 
     // Insert container after input
-    inputElement.parentNode.style.position = 'relative';
+    inputElement.parentNode.classList.add('position-relative');
     inputElement.parentNode.insertBefore(autocompleteContainer, inputElement.nextSibling);
 
     // Add input event listener
@@ -183,7 +175,7 @@ class FungiSampleForm {
 
       // Close autocomplete list if input is empty
       if (!inputValue) {
-        autocompleteContainer.style.display = 'none';
+        autocompleteContainer.classList.toggle('hidden', true);
         return;
       }
 
@@ -207,7 +199,7 @@ class FungiSampleForm {
       // Display matches
       if (matches.length > 0) {
         autocompleteContainer.innerHTML = '';
-        autocompleteContainer.style.display = 'block';
+        autocompleteContainer.classList.toggle('hidden', false);
 
         matches.forEach(match => {
           const item = document.createElement('div');
@@ -216,7 +208,7 @@ class FungiSampleForm {
 
           item.addEventListener('click', () => {
             inputElement.value = match;
-            autocompleteContainer.style.display = 'none';
+            autocompleteContainer.classList.toggle('hidden', true);
             this.isFormDirty = true;
           });
 
@@ -231,14 +223,14 @@ class FungiSampleForm {
           autocompleteContainer.appendChild(item);
         });
       } else {
-        autocompleteContainer.style.display = 'none';
+        autocompleteContainer.classList.toggle('hidden', true);
       }
     });
 
     // Hide autocomplete when clicking outside
     document.addEventListener('click', (e) => {
       if (e.target !== inputElement) {
-        autocompleteContainer.style.display = 'none';
+        autocompleteContainer.classList.toggle('hidden', true);
       }
     });
 
@@ -279,13 +271,13 @@ class FungiSampleForm {
       else if (e.key === 'Enter' && activeItem) {
         e.preventDefault();
         inputElement.value = activeItem.textContent;
-        autocompleteContainer.style.display = 'none';
+        autocompleteContainer.classList.toggle('hidden', true);
         this.isFormDirty = true;
       }
 
       // Escape
       else if (e.key === 'Escape') {
-        autocompleteContainer.style.display = 'none';
+        autocompleteContainer.classList.toggle('hidden', true);
       }
     });
   }
@@ -377,8 +369,8 @@ class FungiSampleForm {
 
     if (enabled) {
       // Hide manual locality fields
-      this.manualLocalityRow.style.display = 'none';
-      this.manualLocalityDetailsRow.style.display = 'none';
+      this.manualLocalityRow.classList.toggle('hidden', true);
+      this.manualLocalityDetailsRow.classList.toggle('hidden', true);
 
       if (this.formFields.locality) {
         this.formFields.locality.value = '';
@@ -386,7 +378,7 @@ class FungiSampleForm {
       }
 
       // Show GPS coordinates row
-      this.gpsCoordinatesRow.style.display = 'block';
+      this.gpsCoordinatesRow.classList.toggle('hidden', false);
 
       // Clear manual fields
       if (this.formFields.localityElevation) this.formFields.localityElevation.value = '';
@@ -396,8 +388,8 @@ class FungiSampleForm {
       this.captureGPSCoordinates();
     } else {
       // Show manual locality fields
-      this.manualLocalityRow.style.display = 'block';
-      this.manualLocalityDetailsRow.style.display = 'flex';
+      this.manualLocalityRow.classList.toggle('hidden', false);
+      this.manualLocalityDetailsRow.classList.toggle('hidden', false);
 
       // Restore required attribute
       if (this.formFields.locality) {
@@ -405,7 +397,7 @@ class FungiSampleForm {
       }
 
       // Hide GPS coordinates row
-      this.gpsCoordinatesRow.style.display = 'none';
+      this.gpsCoordinatesRow.classList.toggle('hidden', true);
 
       // Clear GPS field
       this.gpsCoordinatesInput.value = '';
@@ -604,7 +596,7 @@ class FungiSampleForm {
 
     // Prevent accidental navigation away from dirty form
     window.addEventListener('beforeunload', (e) => {
-      if (this.isFormDirty && this.modal.style.display === 'block') {
+      if (this.isFormDirty && !this.modal.classList.contains('hidden')) {
         e.preventDefault();
         return '';
       }
@@ -636,7 +628,7 @@ class FungiSampleForm {
 
   // Open modal
   openModal() {
-    this.modal.style.display = 'block';
+    this.modal.classList.toggle('hidden', false);
 
     // Reset scroll position to top
     const modalContent = this.modal.querySelector('.large-form-modal-content');
@@ -649,7 +641,7 @@ class FungiSampleForm {
 
     // Show GPS option on new form
     if (!this.isEditing) {
-      this.gpsCheckbox.style.display = 'block';
+      this.gpsCheckbox.classList.toggle('hidden', false);
     }
 
     // Pre-set form fields values
@@ -669,7 +661,7 @@ class FungiSampleForm {
         modalContent.scrollTop = 0;
       }
     }, 10);
-    document.body.style.overflow = 'hidden';
+    document.body.classList.toggle('overflow-hidden', true);
   }
 
   // Close modal
@@ -678,9 +670,9 @@ class FungiSampleForm {
 
     // Allow time for animation to complete
     setTimeout(() => {
-      this.modal.style.display = 'none';
+      this.modal.classList.toggle('hidden', true);
     }, 300);
-    document.body.style.overflow = '';
+    document.body.classList.toggle('overflow-hidden', false);
   }
 
   restoreLastFieldValues() {
@@ -853,13 +845,13 @@ class FungiSampleForm {
     inputElement.parentNode.insertBefore(errorElement, inputElement.nextSibling);
 
     // Highlight input
-    inputElement.style.borderColor = '#ea4335';
+    inputElement.classList.toggle('highlight-input', true);
 
     // Add event listener to clear error when input changes
     const clearError = () => {
       if (errorElement.parentNode) {
         errorElement.remove();
-        inputElement.style.borderColor = '';
+        inputElement.classList.toggle('highlight-input', false);
         inputElement.removeEventListener('input', clearError);
       }
     };
@@ -892,14 +884,7 @@ class FungiSampleForm {
       messageContainer.style.color = '#721c24';
     }
 
-    messageContainer.style.padding = '0.75rem';
-    messageContainer.style.marginBottom = '1rem';
-    messageContainer.style.borderRadius = '4px';
-    messageContainer.style.position = 'fixed';
-    messageContainer.style.top = '20px';
-    messageContainer.style.right = '20px';
-    messageContainer.style.zIndex = '2000';
-    messageContainer.style.boxShadow = '0 2px 5px rgba(0,0,0,0.2)';
+    messageContainer.classList.add('sample-form-msg-container');
 
     // Clear message after delay
     setTimeout(() => {
@@ -940,7 +925,7 @@ class FungiSampleForm {
       this.restoreDocFieldValues(fungiSample);
 
       // Always hide GPS option when editing
-      this.gpsCheckbox.style.display = 'none';
+      this.gpsCheckbox.classList.toggle('hidden', true);
       this.toggleGPSMode(false);
       this.useGPS.checked = false;
 
@@ -972,9 +957,9 @@ class FungiSampleForm {
     // Reset GPS mode
     this.isGPSMode = false;
     this.useGPS.checked = false;
-    this.gpsCoordinatesRow.style.display = 'none';
-    this.manualLocalityRow.style.display = 'block';
-    this.manualLocalityDetailsRow.style.display = 'flex';
+    this.gpsCoordinatesRow.classList.toggle('hidden', true);
+    this.manualLocalityRow.classList.toggle('hidden', false);
+    this.manualLocalityDetailsRow.classList.toggle('hidden', false);
     this.gpsCoordinatesInput.value = '';
     this.gpsStatusSpan.textContent = '';
 
@@ -990,7 +975,7 @@ class FungiSampleForm {
     // Clear any error styling
     for (const field in this.formFields) {
       if (this.formFields[field]) {
-        this.formFields[field].style.borderColor = '';
+        this.formFields[field].classList.toggle('highlight-input', false);
         this.showClearButtonIfNeeded(field);
       }
     }

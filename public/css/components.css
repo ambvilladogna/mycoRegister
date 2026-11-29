@@ -153,6 +153,10 @@
   color: #f59e0b;
 }
 
+.sync-offline-line-through {
+  text-decoration: line-through;
+}
+
 .search-container {
   flex: 1;
   min-width: 200px;
@@ -306,7 +310,6 @@
 
 /* Modal Styles */
 .modal {
-  display: none;
   position: fixed;
   z-index: 1000;
   left: 0;
@@ -401,6 +404,10 @@
   margin-top: 10px;
 }
 
+.overflow-hidden {
+  overflow: hidden !important;
+}
+
 /* Form Styles */
 .form-group {
   flex: 1 1 300px;
@@ -482,8 +489,27 @@ textarea {
   margin-top: 0.25rem;
 }
 
+.sample-form-msg-container {
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+  border-radius: 4px;
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 2000;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+}
+
 /* Autocomplete Styles */
 .autocomplete-container {
+  position: absolute;
+  width: calc(100% - 1rem);
+  max-height: 200px;
+  overflow-y: auto;
+  background-color: #fff;
+  border: 1px solid #ddd;
+  border-top: none;
+  z-index: 1000;
   border-radius: 0 0 4px 4px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
@@ -497,6 +523,26 @@ textarea {
 .autocomplete-item:hover,
 .autocomplete-item.active {
   background-color: #f0f0f0;
+}
+
+.gps-input-container {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.refresh-gps-btn {
+  padding: 8px 12px;
+  min-width: auto;
+}
+
+.gps-status {
+  font-size: 0.9em;
+  color: #666;
+}
+
+.highlight-input {
+  border-color: #ea4335;
 }
 
 /* spinner */
@@ -519,6 +565,51 @@ textarea {
   border-radius: 50%;
   animation: spin 1s linear infinite;
   margin: 20px auto;
+}
+
+/* list modal species */
+.search-radius-container {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.search-radius-button-right {
+  flex-shrink: 0;
+  padding: 0 8px;
+  font-size: 1.5rem;
+  line-height: 1;
+  height: 38px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: #333;
+  margin-right: 5px;
+}
+
+.search-radius-button-left {
+  flex-shrink: 0;
+  padding: 0 8px;
+  font-size: 1.5rem;
+  line-height: 1;
+  height: 38px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: #333;
+  margin-left: 5px;
+}
+
+.search-radius-input {
+  flex-grow: 1;
+  text-align: center;
+}
+
+.search-radius-map {
+  height: 400px;
+  width: 100%;
+  border: 1px solid #ddd;
+  border-radius: 4px;
 }
 
 @keyframes spin {

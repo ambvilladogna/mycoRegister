@@ -136,7 +136,7 @@ const Footer = {
     if (!syncOfflineText) return;
 
     syncOfflineText.textContent = 'Sinc.';
-    syncOffline.style.textDecoration = 'line-through';
+    syncOffline.classList.toggle('sync-offline-line-through', true);
     if (authService.isSyncOnline()) {
       syncOffline.classList.remove('active');
     } else {
@@ -156,23 +156,23 @@ const Footer = {
 
   initUserProfileBtn: function (authService, authEvents, connectionService, dbService, dbCrud) {
     const userProfileBtn = document.getElementById('user-profile-btn');
-    userProfileBtn.style.display = "none";
+    userProfileBtn.classList.toggle('hidden', true);
     userProfileBtn.addEventListener('click', () => showUserProfile(authService, connectionService, dbService, dbCrud));
 
     if (authService.isAuthenticated()) {
       authService.getSessionInfo().then(session => {
         userProfileBtn.innerHTML = session.username;
-        userProfileBtn.style.display = "inline-block";
+        userProfileBtn.classList.toggle('hidden', false);
       });
     }
 
     authEvents.on(authEvents.eventTypes.AUTHENTICATED, async () => {
       const session = await authService.getSessionInfo();
       userProfileBtn.innerHTML = session.username;
-      userProfileBtn.style.display = "inline-block";
+      userProfileBtn.classList.toggle('hidden', false);
     });
     authEvents.on(authEvents.eventTypes.UNAUTHENTICATED, async () => {
-      userProfileBtn.style.display = "none";
+      userProfileBtn.classList.toggle('hidden', true);
     });
   }
 };

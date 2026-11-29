@@ -65,7 +65,7 @@ const ModalUtils = (function () {
 
         // Add ESC key listener
         const keyHandler = (e) => {
-            if (e.key === 'Escape' && modal.style.display === 'block') {
+            if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
                 closeModal(modalId);
             }
         };
@@ -137,8 +137,7 @@ const ModalUtils = (function () {
     function showModal(modalId) {
         const modal = document.getElementById(modalId);
         if (modal) {
-            modal.style.display = 'block';
-
+            modal.classList.toggle('hidden', false);
             // Add animation class if it exists
             setTimeout(() => {
                 modal.classList.add('modal-open');
@@ -157,7 +156,7 @@ const ModalUtils = (function () {
 
             // Allow time for animation to complete
             setTimeout(() => {
-                modal.style.display = 'none';
+                modal.classList.toggle('hidden', true);
             }, 300);
         }
     }

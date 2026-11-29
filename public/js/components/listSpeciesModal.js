@@ -226,7 +226,7 @@ const listSpeciesModal = {
     const fieldGroup = document.createElement('div');
     fieldGroup.className = 'form-group';
     fieldGroup.dataset.fieldIndex = index;
-    fieldGroup.style.position = 'relative';
+    fieldGroup.classList.toggle('position-relative', true);
     fieldGroup.innerHTML = `
       <label for="locality-${index}">Località ${index > 1 ? index : ''}:</label>
       <input type="text" id="locality-${index}" name="locality" class="locality-field" autocomplete="off">
@@ -242,7 +242,7 @@ const listSpeciesModal = {
     const fieldGroup = document.createElement('div');
     fieldGroup.className = 'form-group';
     fieldGroup.dataset.fieldIndex = index;
-    fieldGroup.style.position = 'relative';
+    fieldGroup.classList.toggle('position-relative', true);
     fieldGroup.innerHTML = `
       <label for="collector-${index}">Raccoglitore ${index > 1 ? index : ''}:</label>
       <input type="text" id="collector-${index}" name="collector" class="collector-field" autocomplete="off">
@@ -265,16 +265,8 @@ const listSpeciesModal = {
 
     // Create autocomplete container
     const autocompleteContainer = document.createElement('div');
-    autocompleteContainer.className = 'autocomplete-container';
-    autocompleteContainer.style.display = 'none';
-    autocompleteContainer.style.position = 'absolute';
-    autocompleteContainer.style.width = 'calc(100% - 1rem)';
-    autocompleteContainer.style.maxHeight = '200px';
-    autocompleteContainer.style.overflowY = 'auto';
-    autocompleteContainer.style.backgroundColor = '#fff';
-    autocompleteContainer.style.border = '1px solid #ddd';
-    autocompleteContainer.style.borderTop = 'none';
-    autocompleteContainer.style.zIndex = '1000';
+    autocompleteContainer.classList.add('hidden');
+    autocompleteContainer.classList.add('autocomplete-container');
 
     // Store reference to container on the input element
     inputElement.autocompleteContainer = autocompleteContainer;
@@ -288,7 +280,7 @@ const listSpeciesModal = {
 
       // Close autocomplete list if input is empty
       if (!inputValue) {
-        autocompleteContainer.style.display = 'none';
+        autocompleteContainer.classList.toggle('hidden', true);
         return;
       }
 
@@ -303,18 +295,17 @@ const listSpeciesModal = {
       // Display matches
       if (matches.length > 0) {
         autocompleteContainer.innerHTML = '';
-        autocompleteContainer.style.display = 'block';
+        autocompleteContainer.classList.toggle('hidden', false);
 
         matches.forEach(match => {
           const item = document.createElement('div');
           item.className = 'autocomplete-item';
           item.textContent = match;
-          item.style.padding = '8px 12px';
-          item.style.cursor = 'pointer';
+          item.classList.add('autocomplete-item');
 
           item.addEventListener('click', () => {
             inputElement.value = match;
-            autocompleteContainer.style.display = 'none';
+            autocompleteContainer.classList.toggle('hidden', true);
           });
 
           item.addEventListener('mouseover', () => {
@@ -332,14 +323,14 @@ const listSpeciesModal = {
           autocompleteContainer.appendChild(item);
         });
       } else {
-        autocompleteContainer.style.display = 'none';
+        autocompleteContainer.classList.toggle('hidden', true);
       }
     });
 
     // Hide autocomplete when clicking outside
     document.addEventListener('click', (e) => {
       if (e.target !== inputElement) {
-        autocompleteContainer.style.display = 'none';
+        autocompleteContainer.classList.toggle('hidden', true);
       }
     });
 
@@ -380,12 +371,12 @@ const listSpeciesModal = {
       else if (e.key === 'Enter' && activeItem) {
         e.preventDefault();
         inputElement.value = activeItem.textContent;
-        autocompleteContainer.style.display = 'none';
+        autocompleteContainer.classList.toggle('hidden', true);
       }
 
       // Escape
       else if (e.key === 'Escape') {
-        autocompleteContainer.style.display = 'none';
+        autocompleteContainer.classList.toggle('hidden', true);
       }
     });
   },
@@ -509,8 +500,8 @@ const listSpeciesModal = {
     checkbox.addEventListener('change', function () {
       if (this.checked) {
         // Switch to map mode
-        localityContainer.style.display = 'none';
-        mapContainer.style.display = 'block';
+        localityContainer.classList.toggle('hidden', true);
+        mapContainer.classList.toggle('hidden', false);
 
         // Initialize map after container is visible
         setTimeout(() => {
@@ -519,8 +510,8 @@ const listSpeciesModal = {
         }, 100);
       } else {
         // Switch to locality fields mode
-        localityContainer.style.display = 'block';
-        mapContainer.style.display = 'none';
+        localityContainer.classList.toggle('hidden', false);
+        mapContainer.classList.toggle('hidden', true);
       }
     });
 
@@ -571,7 +562,7 @@ const listSpeciesModal = {
               <div id="locality-container"></div>
           </div>
           
-          <div id="map-search-container" class="is-hidden">
+          <div id="map-search-container" class="hidden">
               <div class="form-group">
                   <label for="area-desc">Descrizione:</label>
                   <input type="text" id="area-desc" name="area-desc" placeholder="Dai un nome all'area di ricerca">
