@@ -500,6 +500,16 @@ textarea {
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
 }
 
+.message-type[data-state="success"] {
+  background-color: #d4edda;
+  color: #155724;
+}
+
+.message-type[data-state="error"] {
+  background-color: #f8d7da;
+  color: #721c24;
+}
+
 /* Autocomplete Styles */
 .autocomplete-container {
   position: absolute;
@@ -538,8 +548,19 @@ textarea {
 
 .gps-status {
   font-size: 0.9em;
-  color: #666;
+  --gps-color: #666;
+  color: var(--gps-color);
 }
+
+.gps-status[data-state="success"] {
+  --gps-color: #34a853;
+}
+
+.gps-status[data-state="error"] {
+  --gps-color: #ea4335;
+}
+
+/* "acquiring" needs no rule: it uses the default */
 
 .highlight-input {
   border-color: #ea4335;

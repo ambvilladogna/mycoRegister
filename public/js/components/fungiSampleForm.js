@@ -19,6 +19,10 @@ class FungiFormPreferences extends UserPreferences {
   }
 }
 
+const GPS_MAX_ACCURACY_M = 100;
+const GPS_OPTIONS = { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 };
+
+
 class FungiSampleForm {
   constructor(config) {
     this.fungiSampleModel = config.fungiSampleModel;
@@ -405,55 +409,51 @@ class FungiSampleForm {
     }
   }
 
+  setGPSStatus(state, text) {
+    this.gpsStatusSpan.dataset.state = state;
+    this.gpsStatusSpan.textContent = text;
+  }
+
+  getCurrentPosition() {
+    return new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, GPS_OPTIONS);
+    });
+  }
+
   async captureGPSCoordinates() {
     if (this.isCapturingGPS) return;
 
-    this.isCapturingGPS = true;
-    this.gpsStatusSpan.textContent = 'Acquisizione...';
-    this.gpsStatusSpan.style.color = '#666';
     this.gpsCoordinatesInput.value = '';
 
     if (!navigator.geolocation) {
-      this.gpsStatusSpan.textContent = 'GPS non disponibile';
-      this.gpsStatusSpan.style.color = '#ea4335';
-      this.isCapturingGPS = false;
+      this.setGPSStatus('error', 'GPS non disponibile');
       return;
     }
 
+    this.isCapturingGPS = true;
+    this.setGPSStatus('acquiring', 'Acquisizione...');
+
     try {
-      const position = await new Promise((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: true,
-          timeout: 10000,
-          maximumAge: 0
-        });
-      });
+      const { coords } = await this.getCurrentPosition();
+      const accuracy = Math.round(coords.accuracy);
 
-      // Check if accuracy is good enough (GPS typically < 50m, IP-based is often > 1000m)
-      const accuracy = position.coords.accuracy;
-
-      if (accuracy > 100) { // Adjust threshold as needed
-        throw new Error(`Precisione GPS insufficiente (${Math.round(accuracy)}m)`);
+      // GPS is typically < 50 m; IP-based fixes are often > 1000 m
+      if (coords.accuracy > GPS_MAX_ACCURACY_M) {
+        throw new Error(`Precisione GPS insufficiente (${accuracy}m)`);
       }
 
-      const lat = position.coords.latitude.toFixed(6);
-      const lon = position.coords.longitude.toFixed(6);
-      const coordinates = `${lat}, ${lon}`;
-
-      this.gpsCoordinatesInput.value = coordinates;
-      this.gpsStatusSpan.textContent = `✓ (±${Math.round(accuracy)}m)`;
-      this.gpsStatusSpan.style.color = '#34a853';
+      this.gpsCoordinatesInput.value =
+        `${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}`;
+      this.setGPSStatus('success', `✓ (±${accuracy}m)`);
       this.isFormDirty = true;
 
     } catch (error) {
       console.error('Error capturing GPS coordinates:', error);
-      this.gpsStatusSpan.textContent = error.message || 'GPS non disponibile';
-      this.gpsStatusSpan.style.color = '#ea4335';
+      this.setGPSStatus('error', error.message || 'GPS non disponibile');
     } finally {
       this.isCapturingGPS = false;
     }
   }
-
   // Set up event listeners
   setupEventListeners() {
     // GPS checkbox
@@ -877,11 +877,11 @@ class FungiSampleForm {
 
     // Style message
     if (type === 'success') {
-      messageContainer.style.backgroundColor = '#d4edda';
-      messageContainer.style.color = '#155724';
+      messageContainer.dataset.state = 'success';
+      messageContainer.classList.add('message-type');
     } else {
-      messageContainer.style.backgroundColor = '#f8d7da';
-      messageContainer.style.color = '#721c24';
+      messageContainer.dataset.state = 'error';
+      messageContainer.classList.add('message-type');
     }
 
     messageContainer.classList.add('sample-form-msg-container');
