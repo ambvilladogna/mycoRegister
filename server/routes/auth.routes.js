@@ -68,13 +68,6 @@ router.post('/forgot-password', authController.forgotPassword);
 router.get('/reset-password', authController.resetPasswordForm);
 
 /**
- * @route GET /api/auth/reset-form.js
- * @desc Get the reset password form JavaScript
- * @access Public
- */
-router.get('/reset-form.js', authController.resetPasswordFormJs);
-
-/**
  * @route POST /api/auth/reset-password
  * @desc Reset password using token
  * @access Public

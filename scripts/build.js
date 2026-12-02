@@ -113,12 +113,29 @@ function copyLeafletAssets() {
   console.log('Copied leaflet.css + images from node_modules/leaflet');
 }
 
-// Copy static css for reports
+// Copy static css for reports and for the server-rendered auth pages
 function copyStaticCss() {
   const source = path.join(root, 'public/css');
   const dest = path.join(publicDist, 'css');
-  fs.copyFileSync(path.join(source, 'species-report.css'), path.join(dest, 'species-report.css'));
-  console.log('Copied species-report.css from public/css');
+  for (const file of ['species-report.css', 'auth-pages.css']) {
+    fs.copyFileSync(path.join(source, file), path.join(dest, file));
+    console.log(`Copied ${file} from public/css`);
+  }
+}
+
+// Classic (non-module) script loaded by the server-rendered reset-password page
+async function buildAuthPageJs() {
+  await esbuild.build({
+    entryPoints: [path.join(publicSrc, 'js/reset-form.js')],
+    outfile: path.join(publicDist, 'js/reset-form.js'),
+    bundle: true,
+    format: 'iife',
+    platform: 'browser',
+    target: ['es2020'],
+    sourcemap: true,
+    minify: MINIFY,
+    logLevel: 'info',
+  });
 }
 
 function copyStatic() {
@@ -171,6 +188,7 @@ async function build() {
   await buildCss();
   copyStaticCss();
   await buildClient();
+  await buildAuthPageJs();
   injectPrecacheList(); // needs the final file tree
   injectSwVersion();
 }

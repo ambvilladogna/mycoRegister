@@ -235,17 +235,6 @@ const resetPasswordForm = async (req, res) => {
 };
 
 /**
- * Controller for serving the reset password form js script
- * @param {Object} req - Express request object
- * @param {Object} res - Express response object
- */
-const resetPasswordFormJs = async (req, res) => {
-    res.setHeader('Content-Type', 'application/javascript');
-    const { generateResetPasswordFormJS } = require('../utils/html.utils');
-    return res.send(generateResetPasswordFormJS());
-};
-
-/**
  * Controller for resetting password with token
  * @param {Object} req - Express request object
  * @param {Object} res - Express response object
@@ -304,7 +293,6 @@ module.exports = {
     resendVerification,
     forgotPassword,
     resetPasswordForm,
-    resetPasswordFormJs,
     resetPassword,
     changePassword
 };
