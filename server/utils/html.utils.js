@@ -99,8 +99,25 @@ const generateResetPasswordFormHTML = (token) =>
   <div id="message" class="error"></div>`,
   });
 
+/**
+ * Generate error page for an invalid, expired or missing password reset token
+ * @returns {string} - HTML content
+ */
+const generateResetPasswordErrorHTML = () =>
+  renderPage({
+    title: 'Reset password non riuscito',
+    bodyClass: 'auth-page--message',
+    body: `  <div class="container">
+    <h2>Reset Password</h2>
+    <p>Il link per il reset della password non è valido o è scaduto.</p>
+    <p>Puoi richiedere un nuovo link dalla pagina di accesso.</p>
+    <p><a href="${escapeHtml(process.env.BASE_URL)}">Vai a 'Registro micologico di AMB Villa D'ogna'</a></p>
+  </div>`,
+  });
+
 module.exports = {
   generateEmalVerificationSuccessHTML,
   generateEmalVerificationErrorHTML,
   generateResetPasswordFormHTML,
+  generateResetPasswordErrorHTML,
 };

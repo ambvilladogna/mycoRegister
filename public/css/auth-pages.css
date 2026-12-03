@@ -3,16 +3,39 @@
    Email templates (server/utils/email.utils.js) keep their own inline <style>:
    mail clients ignore external stylesheets and CSP does not apply to them. */
 
-.auth-page { font-family: Arial, sans-serif; }
+.auth-page {
+  font-family: Arial, sans-serif;
+}
 
 /* --- verification result pages ------------------------------------------ */
-.auth-page--message { line-height: 1.6; color: #333; }
-.auth-page--message .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+.auth-page--message {
+  line-height: 1.6;
+  color: #333;
+}
+
+.auth-page--message .container {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 20px;
+}
 
 /* --- reset password form ------------------------------------------------- */
-.auth-page--form { max-width: 500px; margin: 50px auto; padding: 20px; }
-.auth-page--form .form-group { margin-bottom: 15px; position: relative; }
-.auth-page--form label { display: block; margin-bottom: 5px; }
+.auth-page--form {
+  max-width: 500px;
+  margin: 50px auto;
+  padding: 20px;
+}
+
+.auth-page--form .form-group {
+  margin-bottom: 15px;
+  position: relative;
+}
+
+.auth-page--form label {
+  display: block;
+  margin-bottom: 5px;
+}
+
 .auth-page--form input {
   width: 100%;
   padding: 8px 40px 8px 8px;
@@ -20,6 +43,7 @@
   border-radius: 4px;
   box-sizing: border-box;
 }
+
 .auth-page--form button[type="submit"] {
   background: #007bff;
   color: white;
@@ -28,9 +52,21 @@
   border-radius: 4px;
   cursor: pointer;
 }
-.auth-page--form button[type="submit"]:hover { background: #0056b3; }
-.auth-page--form .error { color: red; margin-top: 10px; }
-.auth-page--form .success { color: green; margin-top: 10px; }
+
+.auth-page--form button[type="submit"]:hover {
+  background: #0056b3;
+}
+
+.auth-page--form .error {
+  color: red;
+  margin-top: 10px;
+}
+
+.auth-page--form .success {
+  color: green;
+  margin-top: 10px;
+}
+
 .auth-page--form .auth-password-toggle {
   position: absolute;
   right: 12px;
@@ -44,5 +80,11 @@
   padding: 4px;
   margin-top: 12px;
 }
-.auth-page--form .auth-password-toggle:hover { color: #495057; }
-.auth-page--form .hidden { display: none; }
+
+.auth-page--form .auth-password-toggle:hover {
+  color: #495057;
+}
+
+.auth-page--form .hidden {
+  display: none;
+}

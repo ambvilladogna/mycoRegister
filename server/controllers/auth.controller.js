@@ -132,11 +132,14 @@ const register = async (req, res) => {
  * @param {Object} res - Express response object
  */
 const verifyEmail = async (req, res) => {
+    res.set('Cache-Control', 'no-store');
     try {
         const token = req.query.token;
 
         if (!token) {
-            return errorResponse(res, 400, 'Token di verifica non specificato.');
+            // human-facing page (link clicked from an email): answer with HTML, not JSON
+            const { generateEmalVerificationErrorHTML } = require('../utils/html.utils');
+            return res.status(400).send(generateEmalVerificationErrorHTML());
         }
 
         await authService.verifyEmail(token);
@@ -210,27 +213,22 @@ const forgotPassword = async (req, res) => {
  * @param {Object} res - Express response object
  */
 const resetPasswordForm = async (req, res) => {
+    // human-facing page (link clicked from an email): answer with HTML, never JSON,
+    // and keep the token page out of caches
+    res.set('Cache-Control', 'no-store');
+    const { generateResetPasswordFormHTML, generateResetPasswordErrorHTML } = require('../utils/html.utils');
+
     try {
         const { token } = req.query;
 
-        if (!token) {
-            return errorResponse(res, 400, 'Token e nuova password non specificati.');
+        if (!token || !(await authService.resetPasswordVerifyToken(token))) {
+            return res.status(400).send(generateResetPasswordErrorHTML());
         }
 
-        const tokenIsValid = await authService.resetPasswordVerifyToken(token);
-
-        if (!tokenIsValid) {
-            throw new Error('Reset token non valido o scaduto.');
-        }
-        const { generateResetPasswordFormHTML } = require('../utils/html.utils');
-
-        // sendig the HTML directly as response to a link click
         return res.send(generateResetPasswordFormHTML(token));
     } catch (error) {
-        if (error.message === 'Reset token non valido o scaduto.') {
-            return errorResponse(res, 400, error.message);
-        }
-        return errorResponse(res, 500, error.message);
+        console.error('resetPasswordForm failed:', error);
+        return res.status(500).send(generateResetPasswordErrorHTML());
     }
 };
 
@@ -254,7 +252,8 @@ const resetPassword = async (req, res) => {
         if (error.message === 'Reset token non valido o scaduto.') {
             return errorResponse(res, 400, error.message);
         }
-        return errorResponse(res, 500, error.message);
+        console.error('resetPassword failed:', error);
+        return errorResponse(res, 500, 'Errore durante il reset della password.');
     }
 };
 
