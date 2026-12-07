@@ -197,8 +197,8 @@ class LoginComponent {
 
     // Simple regex for email validation
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    // Simple regex for username: letters, numbers, underscores, 3-20 chars
-    const usernamePattern = /^[a-zA-Z0-9_]{3,20}$/;
+    // Simple regex for username: letters, numbers, underscores, hyphens, dots, 3-20 chars
+    const usernamePattern = /^(?!.*[._-]{2})[a-zA-Z0-9](?:[a-zA-Z0-9._-]{1,18}[a-zA-Z0-9])?$/;
     if (!(username && password) ||
       (!emailPattern.test(username) && !usernamePattern.test(username))) {
       this.showMessage('Inserisci un indirizzo email valido o il nome utente.', 'error');
@@ -216,8 +216,8 @@ class LoginComponent {
 
     // Simple regex for email validation
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    // Simple regex for username: letters, numbers, underscores, 3-20 chars
-    const usernamePattern = /^[a-zA-Z0-9_]{3,20}$/;
+    // Simple regex for username: letters, numbers, underscores, hyphens, dots, 3-20 chars
+    const usernamePattern = /^(?!.*[._-]{2})[a-zA-Z0-9](?:[a-zA-Z0-9._-]{1,18}[a-zA-Z0-9])?$/;
     if (!(username) ||
       (!emailPattern.test(username) && !usernamePattern.test(username))) {
       this.showMessage('Inserisci un indirizzo email valido o il nome utente.', 'error');
@@ -240,10 +240,10 @@ class LoginComponent {
     // Validate mane and email
     // Simple regex for email validation
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    // Simple regex for username: letters, numbers, underscores, 3-20 chars
-    const namePattern = /^[a-zA-Z0-9_]{3,20}$/;
-    if (!(name && email) ||
-      (!emailPattern.test(email) && !namePattern.test(name))) {
+    // Simple regex for username: letters, numbers, underscores, hyphens, dots, 3-20 chars
+    const namePattern = /^(?!.*[._-]{2})[a-zA-Z0-9](?:[a-zA-Z0-9._-]{1,18}[a-zA-Z0-9])?$/;
+    if (!name || !email ||
+      !emailPattern.test(email) || !namePattern.test(name)) {
       this.showMessage('Inserisci un indirizzo email valido o il nome utente.', 'error');
       return;
     }

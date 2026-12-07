@@ -400,7 +400,7 @@ class AuthService {
                     body: JSON.stringify({ username, password })
                 });
                 if (!response.ok) {
-                    throw new Error(`${response.status} - Login failed`);
+                    throw new Error(`${response.status} - Login non riuscito.`);
                 }
 
                 const responseData = await response.json();
