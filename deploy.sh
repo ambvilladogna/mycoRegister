@@ -112,7 +112,7 @@ log "4. Syncing remote branches..."
 git checkout "$DEV_BRANCH"
 git push "$ORIGIN_REMOTE" "$DEV_BRANCH"     || warn "Failed to push $DEV_BRANCH to $ORIGIN_REMOTE."
 git push "$ORIGIN_REMOTE" "$RELEASE_BRANCH" || warn "Failed to push $RELEASE_BRANCH to $ORIGIN_REMOTE."
-git push "$ORIGIN_GITHUB" "$RELEASE_BRANCH" || warn "Failed to push $RELEASE_BRANCH to $ORIGIN_GITHUB."
+# git push "$ORIGIN_GITHUB" "$RELEASE_BRANCH" || warn "Failed to push $RELEASE_BRANCH to $ORIGIN_GITHUB."
 
 # --- 5. Purge Cloudflare cache ---------------------------------------------------
 log "5. Cleaning Cloudflare cache..."
