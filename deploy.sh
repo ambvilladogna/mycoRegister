@@ -83,7 +83,7 @@ fi
 log "1. Syncing tags with remotes..."
 git push --tags "$ORIGIN_REMOTE" "$DEV_BRANCH"     || warn "Failed to push tags/$DEV_BRANCH to $ORIGIN_REMOTE."
 git push --tags "$ORIGIN_REMOTE" "$RELEASE_BRANCH" || warn "Failed to push tags/$RELEASE_BRANCH to $ORIGIN_REMOTE."
-git push --tags "$ORIGIN_GITHUB" "$RELEASE_BRANCH" || warn "Failed to push tags/$RELEASE_BRANCH to $ORIGIN_GITHUB."
+# git push --tags "$ORIGIN_GITHUB" "$RELEASE_BRANCH" || warn "Failed to push tags/$RELEASE_BRANCH to $ORIGIN_GITHUB."
 
 # --- 2. Merge dev into master ----------------------------------------------------
 log "2. Merging $DEV_BRANCH into $RELEASE_BRANCH..."
