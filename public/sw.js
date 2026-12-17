@@ -23,6 +23,7 @@ self.addEventListener('install', e => {
       })
       .catch(error => {
         console.error('Failed to cache assets during install:', error);
+        throw error; // Fail the install if caching fails
       })
   );
 });
