@@ -91,14 +91,7 @@ class DatabaseService extends EventTarget {
         this.isRemoteDbInitialized = false;
     }
 
-    async registerAuthListeners() {
-        // Initialize on startup if user is already authenticated
-        if (this.authService.isSyncOnline() && this.connectionService.online()) {
-            await this.initializeRemoteDB();
-            if (this.isOnline && this.isRemoteDbInitialized) {
-                await this.startSync();
-            }
-        }
+    registerAuthListeners() {
         // Initialize or reinitialize DB when auth state changes
         this.authEvents.on(this.authEvents.eventTypes.SYNC_ONLINE, async () => {
             // Initialize remote DB with the fetched name
@@ -139,7 +132,7 @@ class DatabaseService extends EventTarget {
         });
     }
 
-    async registerConnectionListeners() {
+    registerConnectionListeners() {
         // Handle online state
         this.connectionService.on('online', async () => {
             console.log('Connection is now online');
