@@ -172,7 +172,27 @@ function promptUserToUpdate(registration) {
     }, 30000);
 }
 
+let userRequestedUpdate = false;
+
+navigator.serviceWorker.addEventListener('controllerchange', () => {
+    updatePromptShown = false;
+    updateAvailable = false;
+    if (refreshing) return;
+
+    // First claim of an uncontrolled page: nothing to reload
+    if (!userRequestedUpdate && !hadController) {
+        hadController = true;
+        console.log('SW now controlling this page, no reload needed');
+        return;
+    }
+    refreshing = true;
+    showUpdateAppliedMessage();
+    setTimeout(() => window.location.reload(), 1500);
+});
+
 function performUpdate(registration) {
+    userRequestedUpdate = true;
+
     if (registration && registration.waiting) {
         registration.waiting.postMessage({ type: 'SKIP_WAITING' });
     } else {
