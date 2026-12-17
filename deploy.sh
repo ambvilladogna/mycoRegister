@@ -6,7 +6,6 @@ DEV_BRANCH="dev"
 RELEASE_BRANCH="master"
 PROD_REMOTE="production"
 ORIGIN_REMOTE="origin"
-ORIGIN_GITHUB="github"
 # Optional: purge only these URLs instead of everything (space-separated), e.g.
 # PURGE_URLS="https://example.com/sw.js https://example.com/index.html"
 PURGE_URLS="${PURGE_URLS:-}"
@@ -83,7 +82,6 @@ fi
 log "1. Syncing tags with remotes..."
 git push --tags "$ORIGIN_REMOTE" "$DEV_BRANCH"     || warn "Failed to push tags/$DEV_BRANCH to $ORIGIN_REMOTE."
 git push --tags "$ORIGIN_REMOTE" "$RELEASE_BRANCH" || warn "Failed to push tags/$RELEASE_BRANCH to $ORIGIN_REMOTE."
-# git push --tags "$ORIGIN_GITHUB" "$RELEASE_BRANCH" || warn "Failed to push tags/$RELEASE_BRANCH to $ORIGIN_GITHUB."
 
 # --- 2. Merge dev into master ----------------------------------------------------
 log "2. Merging $DEV_BRANCH into $RELEASE_BRANCH..."
@@ -112,7 +110,6 @@ log "4. Syncing remote branches..."
 git checkout "$DEV_BRANCH"
 git push "$ORIGIN_REMOTE" "$DEV_BRANCH"     || warn "Failed to push $DEV_BRANCH to $ORIGIN_REMOTE."
 git push "$ORIGIN_REMOTE" "$RELEASE_BRANCH" || warn "Failed to push $RELEASE_BRANCH to $ORIGIN_REMOTE."
-# git push "$ORIGIN_GITHUB" "$RELEASE_BRANCH" || warn "Failed to push $RELEASE_BRANCH to $ORIGIN_GITHUB."
 
 # --- 5. Purge Cloudflare cache ---------------------------------------------------
 log "5. Cleaning Cloudflare cache..."

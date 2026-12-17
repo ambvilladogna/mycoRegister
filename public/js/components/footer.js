@@ -31,13 +31,13 @@ const Footer = {
         <div class="footer-content">
           <div class="copyright">
             <p class="full-copyright-text">
-              mycoRegister ${version} - Made by <a href="https://github.com/quackmore">quackmore</a> with <a href="https://claude.ai">claude.ai</a>
+              mycoRegister ${version} - Made by <a href="https://github.com/ambvilladogna/mycoRegister">A.M.B. Villa d'Ogna</a> with <a href="https://claude.ai">claude.ai</a>
             </p>
             <div class="copyright-mobile">
               i
               <div class="tooltip">
                 <p>mycoRegister ${version}</p>
-                <p>Made by <a href="https://github.com/quackmore">quackmore</a> with <a href="https://claude.ai">claude.ai</a></p>
+                <p>Made by <a href="https://github.com/ambvilladogna/mycoRegister">A.M.B. Villa d'Ogna</a> with <a href="https://claude.ai">claude.ai</a></p>
               </div>
             </div>
           </div>
