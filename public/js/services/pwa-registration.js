@@ -173,6 +173,7 @@ function promptUserToUpdate(registration) {
 }
 
 let userRequestedUpdate = false;
+let hadController = false;
 
 navigator.serviceWorker.addEventListener('controllerchange', () => {
     updatePromptShown = false;

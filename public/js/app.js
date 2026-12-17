@@ -35,7 +35,7 @@ async function initializeApp() {
         const loginComponent = await new LoginComponent({ authService, authEvents, connectionService });
         const dbService = await new DatabaseService({ fungiSampleModel, connectionService, authService, authEvents });
         console.log('DatabaseService instance created');
-        await dbService.initializeLocalDB();
+        await dbService.init();
         const dbCrud = await new DbCrud({ dbService });
         console.log('db reference for CRUD operations created');
         const fungiService = await new FungiService({ authService, dbCrud, fungiSampleModel });
@@ -45,6 +45,8 @@ async function initializeApp() {
         const fungiTableComponent = await new FungiTableComponent({ dbService, fungiService, fungiSampleModel, fungiSampleForm });
         await fungiTableComponent.init(authService.isAuthenticated());
         console.log('FungiTable component created');
+        await dbService.start();
+        console.log('DB service started');
 
         // Initialize components
         Header.init();

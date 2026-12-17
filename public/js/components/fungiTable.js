@@ -80,6 +80,7 @@ class FungiTableComponent {
 
 
     // Component state
+    this.loadSeq = 0; // To track the latest load request and avoid race conditions
     this.fungiSamples = [];
     this.selectedSampleId = null;
     this.isLoading = true;
@@ -171,20 +172,16 @@ class FungiTableComponent {
 
   async init(isAuthenticated = false) {
     this.updateTableCtrls();
-
     // Generate table headers based on visible fields
     this.generateTableHeaders();
-
+    // Set up sync & db listeners
+    this.setupSyncStateListener();
+    this.setupDbChangeListener();
     // Load initial data
     if (isAuthenticated) {
       const searchTerm = this.searchInput.value.trim();
       await this.loadFungiSamples(searchTerm, this.sortField, this.sortDirection);
     }
-
-    // Set up sync & db listeners
-    this.setupSyncStateListener();
-    this.setupDbChangeListener();
-
     await this.fungiSampleForm.init();
   }
 
@@ -321,15 +318,11 @@ class FungiTableComponent {
     this.dbService.addEventListener('sync:state-changed', (event) => {
       const { newState } = event.detail;
 
-      if (newState === 'change') {
-        this.isSyncing = true;
-      } else if (newState === 'paused') {
-        this.isSyncing = false;
-        // If there were pending changes during sync, process them now
-        if (this.pendingChanges) {
-          this.handleDatabaseChanges();
-          this.pendingChanges = false;
-        }
+      const was = this.isSyncing;
+      this.isSyncing = (newState === 'change');
+      if (was && !this.isSyncing && this.pendingChanges) {
+        this.pendingChanges = false;
+        this.handleDatabaseChanges();
       }
     });
   }
@@ -371,12 +364,15 @@ class FungiTableComponent {
   }
 
   async loadFungiSamples(searchTerm = '', sortBy, sortDirection) {
+    // count the load sequence to avoid race conditions with async calls
+    const seq = ++this.loadSeq;
     this.setLoading(true);
     spinner.startSpinner();
     this.docsCount.textContent = 'Caricamento campioni...';
 
     try {
       const result = await this.fungiService.search(this.dataFilter.value, searchTerm, sortBy, sortDirection);
+      if (seq !== this.loadSeq) return;      // a newer load superseded this one
       // console.log('Fungi samples loaded:', result);
       this.fungiSamples = result.docs || [];
       const ofTotal = result.hasMore ? ` di ${result.totalCount}` : '';
