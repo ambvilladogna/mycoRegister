@@ -192,7 +192,7 @@ class LoginComponent {
     event.preventDefault();
 
     const username = document.getElementById('auth-login-username').value.trim();
-    const password = document.getElementById('auth-login-password').value.trim();
+    const password = document.getElementById('auth-login-password').value;
     const rememberMe = document.getElementById('auth-remember-me').checked;
 
     // Simple regex for email validation
@@ -205,8 +205,15 @@ class LoginComponent {
       return;
     }
 
-    await this.authService.handleLogin(username, password, rememberMe);
-    // error handling is done via this.authEvents
+    // prevent double submits while the request runs
+    const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+    try {
+      await this.authService.handleLogin(username, password, rememberMe);
+      // error handling is done via this.authEvents
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
   }
 
   async forgotPassword(event) {

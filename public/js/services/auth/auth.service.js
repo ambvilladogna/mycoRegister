@@ -361,13 +361,18 @@ class AuthService {
                 const { token, expiresAt } = responseData.data;
                 // Store the token
                 await this.authStorage.storeSecurely(this.tokenKey, { token, expiresAt });
+                // If sync was already online, dbService reacts to REFRESH_SUCCESS alone
+                // (rebuilds the remote DB and restarts sync): SYNC_ONLINE only on a transition
+                const wasSyncOnline = this.syncOnline;
                 // Notify that we've successfully refreshed
                 this.authEvents.dispatch('auth:refresh-success', {
                     token: token,
                     expiresIn: expiresAt
                 });
                 this.emitAuthenticated();
-                this.emitSyncOnline();
+                if (!wasSyncOnline) {
+                    this.emitSyncOnline();
+                }
                 this.setupTokenRefresh(expiresAt);
                 console.log('Refreshing token: token refreshed successfully');
                 return true;
@@ -400,7 +405,17 @@ class AuthService {
                     body: JSON.stringify({ username, password })
                 });
                 if (!response.ok) {
-                    throw new Error(`${response.status} - Login non riuscito.`);
+                    let message = `${response.status} - Login non riuscito.`;
+                    // 4xx: the server message is meant for the user; 5xx may carry internal details
+                    if (response.status < 500) {
+                        try {
+                            const errorBody = await response.json();
+                            if (errorBody && errorBody.message) message = errorBody.message;
+                        } catch (parseError) {
+                            // body is not JSON: keep the generic message
+                        }
+                    }
+                    throw new Error(message);
                 }
 
                 const responseData = await response.json();
@@ -539,7 +554,7 @@ class AuthService {
                         console.log('SyncOfflineAuth: successfully refreshed token');
                         return true;
                     } else {
-                        await this.safeFallbackToOffline('syncOfflineAuthentication', error);
+                        // refreshTokenSilently has already handled the failure (fallback to offline or unauthenticated)
                         return true;
                     }
                 }

@@ -267,7 +267,8 @@ class AuthStorage {
         } else {
             // Session storage
             if (this.capabilities.sessionStorage) {
-                return sessionStorage.setItem(namespacedKey, stringValue);
+                sessionStorage.setItem(namespacedKey, stringValue);
+                return true;
             }
         }
         throw new Error('Nessuna capacità di archiviazione disponibile.');
@@ -325,13 +326,13 @@ class AuthStorage {
                 if (this.capabilities.indexedDB) {
                     return await this.dbRemove(namespacedKey);
                 } else if (this.capabilities.localStorage) {
-                    retrievedValue = localStorage.removeItem(namespacedKey);
+                    localStorage.removeItem(namespacedKey);
                     return true;
                 }
             } else {
                 // Look in session storage
                 if (this.capabilities.sessionStorage) {
-                    retrievedValue = sessionStorage.removeItem(namespacedKey);
+                    sessionStorage.removeItem(namespacedKey);
                     return true;
                 }
             }
