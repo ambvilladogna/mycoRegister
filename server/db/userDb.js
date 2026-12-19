@@ -1,6 +1,8 @@
 const { initializeDB } = require('./db');
 const { createUserManager } = require('./userManager');
 const { createAllowedEmailManager } = require('./allowedEmailManager');
+const { createSessionStore } = require('./sessionStore');
+const jwtConfig = require('../config/jwt');
 const log = require('../utils/logger');
 
 const admin = process.env.COUCHDB_ADMIN;
@@ -171,6 +173,7 @@ const startTokenCleanup = (db, options = {}) => {
 var db = null;
 var userManager = null;
 var allowedEmailManager = null;
+var sessionStore = null;
 
 /**
  * Initialize the database and create managers for users and allowed emails
@@ -184,6 +187,7 @@ const initDb = async () => {
   // Create managers
   userManager = createUserManager(db);
   allowedEmailManager = createAllowedEmailManager(db);
+  sessionStore = createSessionStore(db, { ttlSeconds: jwtConfig.refreshExpiresIn });
 
   // Create allowed email for admin
   // Check if email already exists in allowed list
@@ -209,7 +213,8 @@ const userDb = async () => {
   return {
     db,
     userManager,
-    allowedEmailManager
+    allowedEmailManager,
+    sessionStore
   };
 };
 
