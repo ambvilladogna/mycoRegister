@@ -22,6 +22,11 @@ const authMiddleware = (req, res, next) => {
         // Verify token
         const decoded = jwt.verify(token, config.jwt.secret);
 
+        // Access tokens carry no typ claim: refresh / verify_email / reset_password tokens are not valid here
+        if (decoded.typ) {
+            return errorResponse(res, 401, 'Token non valido.');
+        }
+
         // Add user to request object - now using the new token structure
         req.user = {
             userId: decoded.userId,

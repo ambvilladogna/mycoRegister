@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const config = require('../config');
 const { generateToken } = require('../utils/jwt.utils');
+const { AuthError } = require('../utils/errors');
 const bcrypt = require('bcryptjs');
 const { userDb } = require('../db/userDb'); // Import the user database interface
 require('dotenv').config();
@@ -34,18 +35,18 @@ const loginUser = async (username, password) => {
     }
 
     if (!user) {
-        throw new Error('Nome utente o password non validi.');
+        throw new AuthError('Nome utente o password non validi.', 'INVALID_CREDENTIALS', 401);
     }
 
     // Verify password
     const isPasswordValid = await userManager.authenticateUser(user.email, password);
     if (!isPasswordValid) {
-        throw new Error('Nome utente o password non validi.');
+        throw new AuthError('Nome utente o password non validi.', 'INVALID_CREDENTIALS', 401);
     }
 
     // Check if email is verified (if required by your app)
     if (!user.isVerified) {
-        throw new Error('Email non verificata. Verifica prima la tua email.');
+        throw new AuthError('Email non verificata. Verifica prima la tua email.', 'EMAIL_NOT_VERIFIED', 403);
     }
 
     // Generate tokens
@@ -63,7 +64,7 @@ const loginUser = async (username, password) => {
     }, config.jwt.expiresIn);
 
     // Generate refresh token
-    const refreshToken = generateToken({ userId: user._id }, config.jwt.refreshExpiresIn);
+    const refreshToken = generateToken({ userId: user._id, typ: 'refresh' }, config.jwt.refreshExpiresIn);
 
     // Store session in database
     const sessionData = {
@@ -92,60 +93,72 @@ const loginUser = async (username, password) => {
  * Service for refreshing tokens
  * @param {string} refreshToken - Refresh token
  * @returns {Object} - New access token
+ * @throws {AuthError} - 401 when the refresh token is invalid, revoked or expired
  */
 const refreshToken = async (refreshToken) => {
+    let decoded;
     try {
         // Verify the refresh token structure
-        const decoded = jwt.verify(refreshToken, config.jwt.secret);
-
-        if (!decoded.userId) {
-            throw new Error('Refresh token non valido.');
-        }
-
-        // Initialize DB connection
-        const { userManager } = await userDb();
-
-        // Find user by refresh token
-        const { user } = await userManager.findUserByRefreshToken(refreshToken);
-
-        if (!user) {
-            throw new Error('Refresh token o token revocato.');
-        }
-
-        // Check if token has been revoked
-        const session = user.sessions.find(s => s.refreshToken === refreshToken && !s.isRevoked);
-        if (!session) {
-            throw new Error('Token revocato.');
-        }
-
-        // Check if token has expired
-        if (new Date(session.expiresAt) < new Date()) {
-            // Revoke expired token
-            await userManager.revokeUserSession(user._id, session.id);
-            throw new Error('Refresh token scaduto.');
-        }
-
-        // Generate a new access token
-        const token = generateToken({
-            // App-specific fields
-            userId: user._id,
-            username: user.username,
-            role: user.role,
-
-            // CouchDB-required fields
-            sub: COUCHDB_USERNAME,
-            _couchdb: {
-                roles: ["user"]
-            }
-        }, config.jwt.expiresIn);
-
-        return { token, expiresAt: new Date(Date.now() + config.jwt.expiresIn * 1000).toISOString() };
+        decoded = jwt.verify(refreshToken, config.jwt.secret);
     } catch (error) {
         if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
-            throw new Error('Refresh token non valido.');
+            throw new AuthError('Refresh token non valido.', 'REFRESH_TOKEN_INVALID', 401);
         }
         throw error;
     }
+
+    // typ is absent on legacy refresh tokens; if present it must be 'refresh'
+    if (!decoded.userId || (decoded.typ && decoded.typ !== 'refresh')) {
+        throw new AuthError('Refresh token non valido.', 'REFRESH_TOKEN_INVALID', 401);
+    }
+
+    // Initialize DB connection
+    const { userManager } = await userDb();
+
+    // Find user by refresh token (null when no session holds it)
+    const found = await userManager.findUserByRefreshToken(refreshToken);
+
+    if (!found || !found.user) {
+        throw new AuthError('Refresh token o token revocato.', 'REFRESH_TOKEN_REVOKED', 401);
+    }
+
+    const { user } = found;
+
+    // Check if token has been revoked
+    const session = (user.sessions || []).find(s => s.refreshToken === refreshToken && !s.isRevoked);
+    if (!session) {
+        throw new AuthError('Token revocato.', 'REFRESH_TOKEN_REVOKED', 401);
+    }
+
+    // Check if token has expired
+    if (new Date(session.expiresAt) < new Date()) {
+        // Revoke expired token
+        await userManager.revokeUserSession(user._id, session.id);
+        throw new AuthError('Refresh token scaduto.', 'REFRESH_TOKEN_EXPIRED', 401);
+    }
+
+    // Generate a new access token
+    const token = generateToken({
+        // App-specific fields
+        userId: user._id,
+        username: user.username,
+        role: user.role,
+
+        // CouchDB-required fields
+        sub: COUCHDB_USERNAME,
+        _couchdb: {
+            roles: ["user"]
+        }
+    }, config.jwt.expiresIn);
+
+    // Best-effort cleanup of other expired sessions: never fail a refresh because of it
+    try {
+        await userManager.pruneExpiredSessions(user._id);
+    } catch (error) {
+        console.error('Error pruning expired sessions:', error);
+    }
+
+    return { token, expiresAt: new Date(Date.now() + config.jwt.expiresIn * 1000).toISOString() };
 };
 
 /**
@@ -233,7 +246,7 @@ const registerUser = async (username, email, password) => {
     const user = await userManager.createUser(username, email, password);
 
     // Generate verification token
-    const verificationToken = generateToken({ userId: user._id, action: 'verify_email' }, config.jwt.expiresIn24H);
+    const verificationToken = generateToken({ userId: user._id, action: 'verify_email', typ: 'verify_email' }, config.jwt.expiresIn24H);
 
     // Store verification token
     await userManager.setVerificationToken(user._id, {
@@ -324,7 +337,7 @@ const resendVerificationEmail = async (email) => {
     }
 
     // Generate new verification token
-    const verificationToken = generateToken({ userId: user._id, action: 'verify_email' }, config.jwt.expiresIn24H);
+    const verificationToken = generateToken({ userId: user._id, action: 'verify_email', typ: 'verify_email' }, config.jwt.expiresIn24H);
 
     // Store verification token
     await userManager.setVerificationToken(user._id, {
@@ -373,7 +386,7 @@ const sendPasswordResetEmail = async (email) => {
         return true;
     }
     // Generate password reset token
-    const resetToken = generateToken({ userId: user._id, action: 'reset_password' }, config.jwt.expiresIn1H);
+    const resetToken = generateToken({ userId: user._id, action: 'reset_password', typ: 'reset_password' }, config.jwt.expiresIn1H);
 
     // Store reset token
     await userManager.setPasswordResetToken(user._id, {

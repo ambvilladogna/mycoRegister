@@ -263,7 +263,8 @@ const createUserManager = (db) => {
         if (!user) return null;
 
         // Add to user's sessions
-        user.sessions = user.sessions || [];
+        // Drop expired sessions in the same write
+        user.sessions = (user.sessions || []).filter(session => !isTokenExpired(session));
         user.sessions.push(sessionData);
         user.updatedAt = new Date().toISOString();
 
@@ -308,7 +309,7 @@ const createUserManager = (db) => {
         if (!user || !user.sessions) return false;
 
         // Filter out the session to revoke
-        const sessionIndex = user.sessions.findIndex(s => s.sessionId === sessionId);
+        const sessionIndex = user.sessions.findIndex(s => s.id === sessionId);
         if (sessionIndex === -1) return false;
 
         // Remove session
@@ -320,6 +321,30 @@ const createUserManager = (db) => {
         return true;
       } catch (error) {
         console.error('Error revoking user session:', error);
+        return false;
+      }
+    },
+
+    /**
+     * Remove expired sessions from a user; writes only if something was removed
+     * @param {string} id - User's _id
+     * @returns {boolean} - True if sessions were pruned, false otherwise
+     */
+    async pruneExpiredSessions(id) {
+      try {
+        const user = await db.getDocumentById(id);
+        if (!user || !user.sessions) return false;
+
+        const activeSessions = user.sessions.filter(session => !isTokenExpired(session));
+        if (activeSessions.length === user.sessions.length) return false;
+
+        user.sessions = activeSessions;
+        user.updatedAt = new Date().toISOString();
+
+        await db.db.insert(user);
+        return true;
+      } catch (error) {
+        console.error('Error pruning expired sessions:', error);
         return false;
       }
     },
@@ -514,7 +539,8 @@ const createUserManager = (db) => {
         return null;
       } catch (error) {
         console.error('Error finding user by refresh token:', error);
-        return null;
+        // a DB failure is not "token not found": let it surface as a 500
+        throw error;
       }
     },
 

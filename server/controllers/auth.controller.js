@@ -2,6 +2,7 @@ const authService = require('../services/auth.service');
 const { successResponse, errorResponse } = require('../utils/response.utils');
 const { expiresIn } = require('../config/jwt');
 const log = require('../utils/logger');
+const { AuthError } = require('../utils/errors');
 
 /**
  * Controller for user login
@@ -28,8 +29,8 @@ const login = async (req, res) => {
             dbName: result.dbName
         });
     } catch (error) {
-        if (error.message === 'Nome utente o password non validi.') {
-            return errorResponse(res, 401, error.message);
+        if (error instanceof AuthError) {
+            return errorResponse(res, error.status, error.message);
         }
         return errorResponse(res, 500, error.message);
     }
@@ -55,8 +56,8 @@ const refreshToken = async (req, res) => {
             expiresAt: result.expiresAt
         });
     } catch (error) {
-        if (error.message === 'Refresh token non valido.') {
-            return errorResponse(res, 401, error.message);
+        if (error instanceof AuthError) {
+            return errorResponse(res, error.status, error.message);
         }
         return errorResponse(res, 500, error.message);
     }
