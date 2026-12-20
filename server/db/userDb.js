@@ -152,7 +152,7 @@ const cleanupExpiredTokens = async (db) => {
  * @returns {Object} - Timer controller with stop function
  */
 const startTokenCleanup = (db, options = {}) => {
-  const { hour = 2, minute = 0 } = options; // Default to 2:00 AM
+  const { hour = 2, minute = 0, sessionStore: sessions } = options; // Default to 2:00 AM
 
   log.info(`Scheduling token cleanup to run daily at ${hour}:${minute < 10 ? '0' + minute : minute}`);
 
@@ -162,6 +162,15 @@ const startTokenCleanup = (db, options = {}) => {
       await cleanupExpiredTokens(db);
     } catch (error) {
       log.error(`Failed to clean up expired tokens: ${JSON.stringify(error)}`);
+    }
+
+    if (sessions) {
+      try {
+        const pruned = await sessions.pruneExpired();
+        log.info(`Session cleanup completed: ${pruned} expired sessions removed`);
+      } catch (error) {
+        log.error(`Failed to prune expired sessions: ${error.message}`);
+      }
     }
   }, hour, minute);
 
@@ -198,7 +207,7 @@ const initDb = async () => {
   }
 
   // Start the token cleanup process
-  startTokenCleanup(db, { hour: 3, minute: 30 });
+  startTokenCleanup(db, { hour: 3, minute: 30, sessionStore });
 };
 
 /**

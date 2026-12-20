@@ -76,7 +76,6 @@ const createUserManager = (db) => {
         createdAt: now,
         updatedAt: now,
         profile,
-        sessions: [],
         verificationToken: null,
         passwordResetToken: null
       };
@@ -252,127 +251,6 @@ const createUserManager = (db) => {
     },
 
     /**
-     * Add a session with refresh token for a user
-     * @param {string} email - User's email
-     * @param {Object} sessionData - Session data (device, IP, etc.)
-     * @returns {Object} - Session object with token
-     */
-    async addUserSession(id, sessionData) {
-      try {
-        const user = await db.getDocumentById(id);
-        if (!user) return null;
-
-        // Add to user's sessions
-        // Drop expired sessions in the same write
-        user.sessions = (user.sessions || []).filter(session => !isTokenExpired(session));
-        user.sessions.push(sessionData);
-        user.updatedAt = new Date().toISOString();
-
-        // Save updated user
-        await db.db.insert(user);
-
-        return sessionData;
-      } catch (error) {
-        console.error('Error adding user session:', error);
-        return null;
-      }
-    },
-
-    /**
-     * Get all active sessions for a user
-     * @param {string} email - User's email
-     * @returns {Array} - Array of active sessions
-     */
-    async getUserSessions(email) {
-      try {
-        const id = `user:${email}`;
-        const user = await db.getDocumentById(id);
-        if (!user || !user.sessions) return [];
-
-        // Filter out expired sessions
-        return user.sessions.filter(session => !isTokenExpired(session));
-      } catch (error) {
-        console.error('Error getting user sessions:', error);
-        return [];
-      }
-    },
-
-    /**
-     * Revoke a specific refresh token/session
-     * @param {string} email - User's email
-     * @param {string} sessionId - Session ID to revoke
-     * @returns {boolean} - True if successful, false otherwise
-     */
-    async revokeUserSession(id, sessionId) {
-      try {
-        const user = await db.getDocumentById(id);
-        if (!user || !user.sessions) return false;
-
-        // Filter out the session to revoke
-        const sessionIndex = user.sessions.findIndex(s => s.id === sessionId);
-        if (sessionIndex === -1) return false;
-
-        // Remove session
-        user.sessions.splice(sessionIndex, 1);
-        user.updatedAt = new Date().toISOString();
-
-        // Save updated user
-        await db.db.insert(user);
-        return true;
-      } catch (error) {
-        console.error('Error revoking user session:', error);
-        return false;
-      }
-    },
-
-    /**
-     * Remove expired sessions from a user; writes only if something was removed
-     * @param {string} id - User's _id
-     * @returns {boolean} - True if sessions were pruned, false otherwise
-     */
-    async pruneExpiredSessions(id) {
-      try {
-        const user = await db.getDocumentById(id);
-        if (!user || !user.sessions) return false;
-
-        const activeSessions = user.sessions.filter(session => !isTokenExpired(session));
-        if (activeSessions.length === user.sessions.length) return false;
-
-        user.sessions = activeSessions;
-        user.updatedAt = new Date().toISOString();
-
-        await db.db.insert(user);
-        return true;
-      } catch (error) {
-        console.error('Error pruning expired sessions:', error);
-        return false;
-      }
-    },
-
-    /**
-     * Revoke all refresh tokens/sessions for a user
-     * @param {string} email - User's email
-     * @returns {boolean} - True if successful, false otherwise
-     */
-    async revokeAllUserSessions(id) {
-      try {
-        const user = await db.getDocumentById(id);
-        if (!user) return false;
-
-        // Clear all sessions
-        user.sessions = [];
-        user.updatedAt = new Date().toISOString();
-
-        // Save updated user
-        await db.db.insert(user);
-        return true;
-      } catch (error) {
-        console.error('Error revoking all user sessions:', error);
-        return false;
-      }
-    },
-
-    /**
      * Store a verification token for a user
      * @param {string} _id - User's _id
      * @param {number} expiresInHours - Hours until token expires (default: 24)
@@ -508,39 +386,6 @@ const createUserManager = (db) => {
       } catch (error) {
         console.error('Error marking password reset token as used:', error);
         return false;
-      }
-    },
-
-    /**
-     * Find a user by refresh token
-     * @param {string} token - Refresh token to look for
-     * @returns {Object|null} - User document or null if not found
-     */
-    async findUserByRefreshToken(token) {
-      try {
-        const result = await db.db.find({
-          selector: {
-            type: 'user'
-          }
-        });
-
-        for (const user of result.docs) {
-          if (!user.sessions || user.sessions.length == 0) continue;
-
-          // Check if sessions refreshToken matches token
-          const session = user.sessions.filter(session => session.refreshToken === token);
-          if ( session.length > 0 ) {
-            // Omit password hash
-            const { passwordHash, ...userWithoutPassword } = user;
-            return { user: userWithoutPassword };
-          }
-        }
-
-        return null;
-      } catch (error) {
-        console.error('Error finding user by refresh token:', error);
-        // a DB failure is not "token not found": let it surface as a 500
-        throw error;
       }
     },
 

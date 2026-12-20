@@ -3,8 +3,10 @@
  */
 const express = require('./express');
 const jwt = require('./jwt');
+const cookie = require('./cookie');
 
 module.exports = {
     express,
-    jwt
+    jwt,
+    cookie
 };

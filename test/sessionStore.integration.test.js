@@ -21,7 +21,7 @@ describe('sessionStore against a real CouchDB', { skip: !COUCHDB_ADMIN || !COUCH
             console.error('COUCHDB_ADMIN and COUCHDB_PASSWORD must be set in .env file.');
             process.exit(1);
         }
-        const connection = nano(`http://${COUCHDB_ADMIN}:${COUCHDB_PASSWORD}@localhost:5984`);
+        connection = nano(`http://${COUCHDB_ADMIN}:${COUCHDB_PASSWORD}@localhost:5984`);
         await connection.db.create(dbName);
         raw = connection.use(dbName);
         // same shape as server/db/db.js initializeDB()

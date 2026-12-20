@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 const { generateToken } = require('../utils/jwt.utils');
 const { AuthError } = require('../utils/errors');
+const { formatCookieValue } = require('../db/sessionStore');
 const bcrypt = require('bcryptjs');
 const { userDb } = require('../db/userDb'); // Import the user database interface
 require('dotenv').config();
@@ -13,15 +14,18 @@ const COUCHDB_USERNAME = process.env.COUCHDB_USERNAME;
  * Service for user login
  * @param {string} username - User name or email
  * @param {string} password - User password
- * @returns {Object} - User data and tokens
+ * @param {Object} meta - Request metadata
+ * @param {string} [meta.userAgent] - Client user agent, stored with the session
+ * @returns {Object} - User data, access token and `refreshCookie` ({ value, expiresAt }) to set
+ *   as cookie. The refresh secret is only in refreshCookie: never put it in a response body
  */
-const loginUser = async (username, password) => {
+const loginUser = async (username, password, meta = {}) => {
     if (!username || !password) {
         throw new Error('Nome utente/email e password non specificati.');
     }
 
     // Initialize DB connection
-    const { userManager } = await userDb();
+    const { userManager, sessionStore } = await userDb();
 
     // Check if input is email or username
     const isEmail = username.includes('@');
@@ -49,7 +53,7 @@ const loginUser = async (username, password) => {
         throw new AuthError('Email non verificata. Verifica prima la tua email.', 'EMAIL_NOT_VERIFIED', 403);
     }
 
-    // Generate tokens
+    // Generate access token
     const token = generateToken({
         // App-specific fields
         userId: user._id,
@@ -63,78 +67,44 @@ const loginUser = async (username, password) => {
         }
     }, config.jwt.expiresIn);
 
-    // Generate refresh token
-    const refreshToken = generateToken({ userId: user._id, typ: 'refresh' }, config.jwt.refreshExpiresIn);
-
-    // Store session in database
-    const sessionData = {
-        id: Date.now().toString(),
-        refreshToken,
-        createdAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + config.jwt.refreshExpiresIn * 1000).toISOString(),
-        userAgent: null, // Can be passed from controller if needed
-        ip: null, // Can be passed from controller if needed
-        isRevoked: false
-    };
-
-    await userManager.addUserSession(user._id, sessionData);
+    // Create the refresh session (stored as a hash: the secret exists only in the cookie)
+    const session = await sessionStore.createSession(user._id, { userAgent: meta.userAgent });
 
     return {
         user: { username: user.username, email: user.email, role: user.role },
         token,
-        refreshToken,
         tokenExpiresAt: new Date(Date.now() + config.jwt.expiresIn * 1000).toISOString(),
-        refreshTokenExpiresAt: new Date(Date.now() + config.jwt.refreshExpiresIn * 1000).toISOString(),
-        dbName: process.env.COUCHDB_DATABASE
+        refreshTokenExpiresAt: session.expiresAt,
+        dbName: process.env.COUCHDB_DATABASE,
+        refreshCookie: {
+            value: formatCookieValue(session.id, session.secret),
+            expiresAt: session.expiresAt
+        }
     };
 };
 
 /**
- * Service for refreshing tokens
- * @param {string} refreshToken - Refresh token
+ * Service for refreshing the access token
+ * @param {string} cookieValue - Value of the refresh cookie
  * @returns {Object} - New access token
- * @throws {AuthError} - 401 when the refresh token is invalid, revoked or expired
+ * @throws {AuthError} - 401 when the session is missing, invalid, revoked or expired.
+ *   Database failures are not AuthErrors (they surface as 500, the client stays offline)
  */
-const refreshToken = async (refreshToken) => {
-    let decoded;
-    try {
-        // Verify the refresh token structure
-        decoded = jwt.verify(refreshToken, config.jwt.secret);
-    } catch (error) {
-        if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
-            throw new AuthError('Refresh token non valido.', 'REFRESH_TOKEN_INVALID', 401);
-        }
-        throw error;
-    }
+const refreshToken = async (cookieValue) => {
+    const { db, sessionStore } = await userDb();
 
-    // typ is absent on legacy refresh tokens; if present it must be 'refresh'
-    if (!decoded.userId || (decoded.typ && decoded.typ !== 'refresh')) {
+    const session = await sessionStore.findAndVerify(cookieValue);
+    if (!session) {
         throw new AuthError('Refresh token non valido.', 'REFRESH_TOKEN_INVALID', 401);
     }
 
-    // Initialize DB connection
-    const { userManager } = await userDb();
-
-    // Find user by refresh token (null when no session holds it)
-    const found = await userManager.findUserByRefreshToken(refreshToken);
-
-    if (!found || !found.user) {
-        throw new AuthError('Refresh token o token revocato.', 'REFRESH_TOKEN_REVOKED', 401);
-    }
-
-    const { user } = found;
-
-    // Check if token has been revoked
-    const session = (user.sessions || []).find(s => s.refreshToken === refreshToken && !s.isRevoked);
-    if (!session) {
-        throw new AuthError('Token revocato.', 'REFRESH_TOKEN_REVOKED', 401);
-    }
-
-    // Check if token has expired
-    if (new Date(session.expiresAt) < new Date()) {
-        // Revoke expired token
-        await userManager.revokeUserSession(user._id, session.id);
-        throw new AuthError('Refresh token scaduto.', 'REFRESH_TOKEN_EXPIRED', 401);
+    // db.getDocumentById throws on anything but 404: a database failure must not look like
+    // "user deleted" (userManager.getUserByEmail would swallow it and return null)
+    const user = await db.getDocumentById(session.userId);
+    if (!user || user.type !== 'user') {
+        // account deleted: the session cannot be used any more
+        await sessionStore.revoke(session.id);
+        throw new AuthError('Refresh token non valido.', 'REFRESH_TOKEN_INVALID', 401);
     }
 
     // Generate a new access token
@@ -151,31 +121,21 @@ const refreshToken = async (refreshToken) => {
         }
     }, config.jwt.expiresIn);
 
-    // Best-effort cleanup of other expired sessions: never fail a refresh because of it
-    try {
-        await userManager.pruneExpiredSessions(user._id);
-    } catch (error) {
-        console.error('Error pruning expired sessions:', error);
-    }
-
     return { token, expiresAt: new Date(Date.now() + config.jwt.expiresIn * 1000).toISOString() };
 };
 
 /**
- * Service for user logout
- * @param {Object} user - User object from token
+ * Service for user logout: revokes the session of the refresh cookie
+ * @param {string} cookieValue - Value of the refresh cookie (may be missing or no longer valid)
+ * @returns {boolean} - True if a session was revoked
  */
-const logoutUser = async (user) => {
-    if (!user || !user.userId) {
-        throw new Error('Dati utente non validi.');
-    }
+const logoutUser = async (cookieValue) => {
+    const { sessionStore } = await userDb();
 
-    // Initialize DB connection
-    const { userManager } = await userDb();
+    const session = await sessionStore.findAndVerify(cookieValue);
+    if (!session) return false;
 
-    // Revoke all sessions for this user
-    await userManager.revokeAllUserSessions(user.userId);
-
+    await sessionStore.revoke(session.id);
     return true;
 };
 
@@ -466,7 +426,7 @@ const resetPassword = async (token, newPassword) => {
         }
 
         // Initialize DB connection
-        const { userManager } = await userDb();
+        const { userManager, sessionStore } = await userDb();
 
         // Find user by reset token
         const user = await userManager.findUserByPasswordResetToken(token);
@@ -492,7 +452,7 @@ const resetPassword = async (token, newPassword) => {
         await userManager.markPasswordResetTokenUsed(user._id);
 
         // Revoke all existing sessions for security
-        await userManager.revokeAllUserSessions(user._id);
+        await sessionStore.revokeAllForUser(user._id);
 
         return true;
     } catch (error) {
@@ -533,7 +493,7 @@ const changePassword = async (username, currentPassword, newPassword) => {
     await userManager.updateUser(userDoc.email, { password: newPassword });
 
     // Optionally revoke all other sessions
-    // await userManager.revokeAllUserSessions(user.userId);
+    // await sessionStore.revokeAllForUser(user.userId);
 
     return true;
 };

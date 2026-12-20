@@ -1,6 +1,6 @@
 const express = require('express');
 const { authController } = require('../controllers');
-const { authMiddleware, adminMiddleware } = require('../middleware');
+const { authMiddleware, adminMiddleware, requireSameOriginJson } = require('../middleware');
 
 const router = express.Router();
 
@@ -13,17 +13,17 @@ router.post('/login', authController.login);
 
 /**
  * @route POST /api/auth/refresh-token
- * @desc Refresh authentication token
- * @access Public (with refresh token)
+ * @desc Refresh authentication token (authenticated by the refresh cookie)
+ * @access Public (with refresh cookie; same-origin JSON requests only)
  */
-router.post('/refresh-token', authController.refreshToken);
+router.post('/refresh-token', requireSameOriginJson, authController.refreshToken);
 
 /**
  * @route POST /api/auth/logout
- * @desc Logout a user and invalidate token
- * @access Private
+ * @desc Logout: revoke the session of the refresh cookie and clear the cookie
+ * @access Public (with refresh cookie; same-origin JSON requests only)
  */
-router.post('/logout', authMiddleware, authController.logout);
+router.post('/logout', requireSameOriginJson, authController.logout);
 
 /**
  * @route GET /api/auth/me

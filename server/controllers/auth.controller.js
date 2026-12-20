@@ -1,8 +1,34 @@
 const authService = require('../services/auth.service');
 const { successResponse, errorResponse } = require('../utils/response.utils');
 const { expiresIn } = require('../config/jwt');
+const cookieConfig = require('../config/cookie');
 const log = require('../utils/logger');
 const { AuthError } = require('../utils/errors');
+
+const refreshCookieOptions = {
+    httpOnly: cookieConfig.httpOnly,
+    secure: cookieConfig.secure,
+    sameSite: cookieConfig.sameSite,
+    path: cookieConfig.path
+};
+
+/**
+ * Set the refresh cookie (lives as long as the server-side session)
+ */
+const setRefreshCookie = (res, value, expiresAt) => {
+    const maxAge = Math.max(0, new Date(expiresAt).getTime() - Date.now());
+    res.cookie(cookieConfig.name, value, { ...refreshCookieOptions, maxAge });
+};
+
+/**
+ * Ask the browser to drop the refresh cookie
+ * (behind nginx's error masking this header is lost on error responses: best effort)
+ */
+const clearRefreshCookie = (res) => {
+    res.clearCookie(cookieConfig.name, refreshCookieOptions);
+};
+
+const getRefreshCookie = (req) => (req.cookies ? req.cookies[cookieConfig.name] : undefined);
 
 /**
  * Controller for user login
@@ -18,12 +44,14 @@ const login = async (req, res) => {
             return errorResponse(res, 400, 'Nome utente e password non specificati.');
         }
 
-        const result = await authService.loginUser(username, password);
+        const result = await authService.loginUser(username, password, { userAgent: req.get('User-Agent') });
+
+        // The refresh secret travels only in the cookie, never in the body
+        setRefreshCookie(res, result.refreshCookie.value, result.refreshCookie.expiresAt);
 
         return successResponse(res, 200, 'Login effettuato.', {
             user: result.user, // {_id, username, email, role}
             token: result.token,
-            refreshToken: result.refreshToken,
             tokenExpiresAt: result.tokenExpiresAt,
             refreshTokenExpiresAt: result.refreshTokenExpiresAt,
             dbName: result.dbName
@@ -43,13 +71,13 @@ const login = async (req, res) => {
  */
 const refreshToken = async (req, res) => {
     try {
-        const { refreshToken } = req.body;
+        const cookieValue = getRefreshCookie(req);
 
-        if (!refreshToken) {
-            return errorResponse(res, 400, 'Refresh token non specificato.');
+        if (!cookieValue) {
+            return errorResponse(res, 401, 'Refresh token non valido.');
         }
 
-        const result = await authService.refreshToken(refreshToken);
+        const result = await authService.refreshToken(cookieValue);
 
         return successResponse(res, 200, 'Token aggiornato.', {
             token: result.token,
@@ -57,6 +85,7 @@ const refreshToken = async (req, res) => {
         });
     } catch (error) {
         if (error instanceof AuthError) {
+            clearRefreshCookie(res);
             return errorResponse(res, error.status, error.message);
         }
         return errorResponse(res, 500, error.message);
@@ -70,10 +99,11 @@ const refreshToken = async (req, res) => {
  */
 const logout = async (req, res) => {
     try {
-        const user = req.user;
+        // Authenticated by the refresh cookie only: works with an expired access token.
+        // Idempotent: no cookie, or a cookie that is no longer valid, is still a successful logout.
+        await authService.logoutUser(getRefreshCookie(req));
 
-        await authService.logoutUser(user);
-
+        clearRefreshCookie(res);
         return successResponse(res, 200, 'Scollegato.');
     } catch (error) {
         return errorResponse(res, 500, error.message);
