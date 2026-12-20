@@ -10,10 +10,12 @@ class AuthService {
         this.authStorage = config.authStorage;
         this.authEvents = config.authEvents;
         this.API_BASE_URL = '/api/auth';
-        this.tokenKey = 'mycoRegister_auth_token';
-        this.sessionKey = 'mycoRegister_session';
         this.userAuthenticated = false;
         this.syncOnline = false;
+
+        // The access token is kept in memory only: it is never written to any storage
+        this._accessToken = null;
+        this._accessTokenExpiresAt = null;
 
         // Auto-refresh token setup
         this.refreshTimeout = null;
@@ -44,7 +46,7 @@ class AuthService {
     }
 
     async validStoredSession() {
-        const session = await this.authStorage.retrieveSecurely(this.sessionKey);
+        const session = await this.authStorage.load();
         if (!session) {
             console.log('AUTH: no session found in storage');
             return null;
@@ -61,20 +63,25 @@ class AuthService {
         return session;
     }
 
+    // The refresh token is an HttpOnly cookie that scripts cannot see: the session metadata only
+    // tells us until when it should be valid
+    hasValidRefreshSession(session) {
+        return !!session.refreshTokenExpiryAt && new Date(session.refreshTokenExpiryAt) > new Date();
+    }
+
+    _setAccessToken(token, expiresAt) {
+        this._accessToken = token;
+        this._accessTokenExpiresAt = expiresAt;
+    }
+
+    // Name kept for existing callers (admin.service, auth.users): the token is now in memory
     async validStoredToken() {
-        const { token, expiresAt } = await this.authStorage.retrieveSecurely(this.tokenKey);
-        // Check if we have both token and expiry time
-        if (!token || !expiresAt) {
+        if (!this._accessToken || !this._accessTokenExpiresAt || new Date(this._accessTokenExpiresAt) <= new Date()) {
             return {};
         }
-        // Check if token is expired
-        if (new Date(expiresAt) <= new Date()) {
-            return {};
-        }
-        // Token is valid
         return {
-            token,
-            expiresAt
+            token: this._accessToken,
+            expiresAt: this._accessTokenExpiresAt
         };
     }
 
@@ -131,16 +138,13 @@ class AuthService {
         try {
             // at startup we need to manage it differently as we don't
             // know where any session was stored
-            const session = JSON.parse(await this.authStorage.findExistingSession(this.sessionKey));
+            const session = await this.authStorage.load();
             if (!session) {
                 throw new Error('Non è stata trovata alcuna sessione precedente');
             }
             const validSession = session.hasOwnProperty('expiresAt') && new Date(session.expiresAt) > new Date();
             if (!validSession) {
                 throw new Error('Non è stata trovata alcuna sessione valida');
-            }
-            if (session.hasOwnProperty('rememberMe')) {
-                this.authStorage.setRememberMe(session.rememberMe);
             }
             // Valid session found
             if (!this.connectionService.online()) {
@@ -152,7 +156,7 @@ class AuthService {
             }
             // Valid session found and online
             const { token, expiresAt } = await this.validStoredToken();
-            const validRefreshToken = session.hasOwnProperty('refreshToken') && session.refreshToken && session.hasOwnProperty('refreshTokenExpiryAt') && new Date(session.refreshTokenExpiryAt) > new Date();
+            const validRefreshToken = this.hasValidRefreshSession(session);
             if (token) {
                 this.emitAuthenticated();
                 this.emitSyncOnline();
@@ -226,7 +230,7 @@ class AuthService {
     */
     async getSessionInfo() {
         try {
-            const session = await this.authStorage.retrieveSecurely(this.sessionKey);
+            const session = await this.authStorage.load();
             if (!session) return null;
             return session;
         } catch (error) {
@@ -236,14 +240,26 @@ class AuthService {
     }
 
     async getToken() {
-        try {
-            const { token } = await this.authStorage.retrieveSecurely(this.tokenKey);
-            if (!token) return null;
-            return token;
-        } catch (error) {
-            console.error('Failed to retrieve token:', error);
-            return null;
-        }
+        return this._accessToken || null;
+    }
+
+    /**
+     * fetch with the access token as Bearer. On a 401 (expired or revoked access token) it
+     * refreshes once (single-flight) and retries once; if the refresh fails the original
+     * 401 is returned and refreshTokenSilently has already dealt with the auth state.
+     * Network errors are thrown. The body must be a string (it is sent twice on a retry).
+     */
+    async authFetch(url, opts = {}) {
+        const send = async () => {
+            const token = await this.getToken();
+            const headers = new Headers(opts.headers);
+            if (token) headers.set('Authorization', `Bearer ${token}`);
+            return fetch(url, { ...opts, headers });
+        };
+        const response = await send();
+        if (response.status !== 401) return response;
+        if (!(await this.refreshTokenSilently())) return response;
+        return send();
     }
 
     emitAuthenticated() {
@@ -267,9 +283,9 @@ class AuthService {
     }
 
     async clearSession() {
-        // Clear session data
-        await this.authStorage.removeSecurely(this.sessionKey);
-        await this.authStorage.removeSecurely(this.tokenKey);
+        // Clear session data and the in-memory access token
+        this._setAccessToken(null, null);
+        await this.authStorage.clear();
         await this.clearRefreshTimeout();
     }
     /**
@@ -331,7 +347,7 @@ class AuthService {
                     return true;
                 }
                 // check for valid refresh token
-                const validRefreshToken = session.hasOwnProperty('refreshToken') && session.refreshToken && session.hasOwnProperty('refreshTokenExpiryAt') && new Date(session.refreshTokenExpiryAt) > new Date();
+                const validRefreshToken = this.hasValidRefreshSession(session);
                 if (!validRefreshToken) {
                     this.emitUnAuthenticated();
                     this.emitSyncOffline();
@@ -342,16 +358,28 @@ class AuthService {
                     console.log('Refreshing token: no valid refresh token found, user is unauthenticated');
                     return false;
                 }
-                // valid refresh token found
+                // valid refresh session: the refresh secret travels in the HttpOnly cookie
                 const response = await fetch(`${this.API_BASE_URL}/refresh-token`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify({ refreshToken: session.refreshToken })
+                    body: '{}'
                 });
+                if (response.status === 401) {
+                    // the server no longer accepts the session (revoked, expired, account deleted)
+                    this.emitUnAuthenticated();
+                    this.emitSyncOffline();
+                    this.authEvents.dispatch('auth:refresh-failed', {
+                        reason: 'Sessione non più valida sul server'
+                    });
+                    await this.clearSession();
+                    console.log('Refreshing token: session rejected by the server, user is unauthenticated');
+                    return false;
+                }
                 if (!response.ok) {
-                    throw new Error('Aggiornamento token fallito');
+                    // 5xx or anything else is not an answer about the session: keep it, go offline
+                    throw new Error(`Aggiornamento token fallito (${response.status})`);
                 }
                 const responseData = await response.json();
                 // Check for proper response structure
@@ -359,8 +387,8 @@ class AuthService {
                     throw new Error('Il server ha inviato una risposta con un formato non corretto');
                 }
                 const { token, expiresAt } = responseData.data;
-                // Store the token
-                await this.authStorage.storeSecurely(this.tokenKey, { token, expiresAt });
+                // The token must be readable through getToken() before any event is dispatched
+                this._setAccessToken(token, expiresAt);
                 // If sync was already online, dbService reacts to REFRESH_SUCCESS alone
                 // (rebuilds the remote DB and restarts sync): SYNC_ONLINE only on a transition
                 const wasSyncOnline = this.syncOnline;
@@ -421,35 +449,27 @@ class AuthService {
                 const responseData = await response.json();
 
                 // Check for proper response structure
-                if (!responseData.data || !responseData.data.user || !responseData.data.token || !responseData.data.refreshToken || !responseData.data.tokenExpiresAt || !responseData.data.refreshTokenExpiresAt || !responseData.data.dbName) {
+                if (!responseData.data || !responseData.data.user || !responseData.data.token || !responseData.data.tokenExpiresAt || !responseData.data.refreshTokenExpiresAt || !responseData.data.dbName) {
                     throw new Error('Il server ha inviato una risposta con un formato non corretto');
                 }
 
-                const { token, refreshToken, tokenExpiresAt, refreshTokenExpiresAt, dbName } = responseData.data;
+                const { token, tokenExpiresAt, refreshTokenExpiresAt, dbName } = responseData.data;
                 const userData = responseData.data.user;
 
-                // Store the session data
-                let session = {
+                // Session metadata: nothing secret (the refresh secret is in the HttpOnly cookie)
+                const session = {
                     username: userData.username,
                     email: userData.email,
                     role: userData.role,
                     remoteDbName: dbName,
-                    refreshToken: refreshToken,
                     refreshTokenExpiryAt: refreshTokenExpiresAt,
                     rememberMe: rememberMe,
+                    // 90 days when remembered, 1 day otherwise
+                    expiresAt: new Date(Date.now() + (rememberMe ? 90 : 1) * 24 * 60 * 60 * 1000).toISOString()
                 };
-                if (rememberMe) {
-                    this.authStorage.setRememberMe(true);
-                    session.expiresAt = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(); // 90 days
-                } else {
-                    this.authStorage.setRememberMe(false);
-                    session.expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(); // 1 day
-                }
-                let res = await this.authStorage.storeSecurely(this.sessionKey, session);
-                if (!res) console.warn('Storing session failed');
-                // Store the token
-                res = await this.authStorage.storeSecurely(this.tokenKey, { token, expiresAt: tokenExpiresAt });
-                if (!res) console.warn('Storing token failed');
+                await this.authStorage.save(session);
+                // The access token lives in memory: set it before any event is dispatched
+                this._setAccessToken(token, tokenExpiresAt);
                 this.setupTokenRefresh(tokenExpiresAt);
 
                 // Dispatch login success event
@@ -481,15 +501,18 @@ class AuthService {
         try {
             // Only attempt to contact server if online
             if (this.connectionService.online()) {
-                const { token } = await this.validStoredToken();
-                // Call logout API to invalidate the token on server
-                await fetch(`${this.API_BASE_URL}/logout`, {
+                // The server authenticates the logout by the refresh cookie alone: no access
+                // token is needed, so it works even after a long idle
+                const response = await fetch(`${this.API_BASE_URL}/logout`, {
                     method: 'POST',
                     headers: {
-                        'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
-                    }
+                    },
+                    body: '{}'
                 });
+                if (!response.ok) {
+                    console.warn(`Logout: the server answered ${response.status}, the session may still be active there`);
+                }
             }
 
             this.authEvents.dispatch('auth:logout-success');
@@ -538,7 +561,7 @@ class AuthService {
                 return true;
             } else {
                 const { token, expiresAt } = await this.validStoredToken();
-                const validRefreshToken = session.hasOwnProperty('refreshToken') && session.refreshToken && session.hasOwnProperty('refreshTokenExpiryAt') && new Date(session.refreshTokenExpiryAt) > new Date();
+                const validRefreshToken = this.hasValidRefreshSession(session);
                 if (token) {
                     console.log('SyncOfflineAuth: found token, user is authenticated');
                     this.emitAuthenticated();
@@ -576,35 +599,23 @@ class AuthService {
 
     async getCurrentUser() {
         try {
-            // If online and we have a token, verify from server
+            // If online, verify from server
             if (this.connectionService.online()) {
-                const { token } = await this.validStoredToken();
-                if (token) {
-                    try {
-                        const response = await fetch(`${this.API_BASE_URL}/me`, {
-                            headers: {
-                                'Authorization': `Bearer ${token}`
-                            }
-                        });
-                        if (response.ok) {
-                            const serverData = await response.json();
+                try {
+                    const response = await this.authFetch(`${this.API_BASE_URL}/me`);
+                    if (response.ok) {
+                        const serverData = await response.json();
 
-                            if (serverData && serverData.data) {
-                                return serverData.data.user;
-                            }
-                        } else {
-                            // If unauthorized, trigger proper handling
-                            if (response.status === 401) {
-                                console.warn('Unauthorized access, falling back to offline mode');
-                                await this.safeFallbackToOffline('getCurrentUser');
-                                return null;
-                            }
-                            const error = (await response.json()).message;
-                            throw new Error(`${response.status} - ${error}`);
+                        if (serverData && serverData.data) {
+                            return serverData.data.user;
                         }
-                    } catch (fetchError) {
-                        console.warn('Error fetching user data from server:', fetchError);
+                    } else if (response.status !== 401) {
+                        const error = (await response.json()).message;
+                        throw new Error(`${response.status} - ${error}`);
                     }
+                    // 401: authFetch already tried to refresh and refreshTokenSilently handled the outcome
+                } catch (fetchError) {
+                    console.warn('Error fetching user data from server:', fetchError);
                 }
             }
             return null;
@@ -616,42 +627,26 @@ class AuthService {
 
     async changePassword(username, oldPassword, newPassword) {
         try {
-            // If online and we have a token, verify from server
-            if (this.connectionService.online()) {
-                const { token } = await this.validStoredToken();
-                if (token) {
-                    try {
-                        const response = await fetch(`${this.API_BASE_URL}/change-password`, {
-                            method: 'PUT',
-                            headers: {
-                                'Authorization': `Bearer ${token}`,
-                                'Content-Type': 'application/json'
-                            },
-                            body: JSON.stringify({
-                                username: username,
-                                currentPassword: oldPassword,
-                                newPassword: newPassword
-                            })
-                        });
-                        if (response.ok) {
-                            return true;
-                        } else {
-                            // If unauthorized, trigger proper handling
-                            if (response.status === 401) {
-                                console.warn('Unauthorized access, falling back to offline mode');
-                                await this.safeFallbackToOffline('changePassword');
-                            }
-                            const error = (await response.json()).message;
-                            throw new Error(`${response.status} - ${error}`);
-                        }
-                    } catch (fetchError) {
-                        console.warn('Error fetching user data from server:', fetchError);
-                        throw fetchError;
-                    }
-                }
-                throw new Error('No valid token found.');
+            if (!this.connectionService.online()) {
+                throw new Error('Cannot change password while offline.');
             }
-            throw new Error('Cannot change password while offline.');
+            const response = await this.authFetch(`${this.API_BASE_URL}/change-password`, {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    username: username,
+                    currentPassword: oldPassword,
+                    newPassword: newPassword
+                })
+            });
+            if (response.ok) {
+                return true;
+            }
+            // on a 401 authFetch already tried to refresh and refreshTokenSilently handled the outcome
+            const error = (await response.json()).message;
+            throw new Error(`${response.status} - ${error}`);
         } catch (error) {
             console.error('Error in changePassword:', error.message);
             throw error;
