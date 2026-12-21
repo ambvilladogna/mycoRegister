@@ -2,7 +2,6 @@
 //
 // Holds NON-SECRET data only (username, role, expiry dates...): the refresh secret lives in an
 // HttpOnly cookie and the access token in memory, so there is nothing here worth encrypting.
-// rememberMe -> IndexedDB (survives browser restarts), otherwise sessionStorage.
 
 const DB_NAME = 'auth_storage_db';
 const STORE = 'auth_store';
@@ -38,7 +37,7 @@ class AuthStorage {
 
     async save(session) {
         await this.clear();
-        if (session.rememberMe && this.db) {
+        if (this.db) {
             await this.run('readwrite', store => store.put({ key: KEY, value: session }));
         } else {
             sessionStorage.setItem(KEY, JSON.stringify(session));

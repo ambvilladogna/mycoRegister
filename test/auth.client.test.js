@@ -17,7 +17,7 @@ const loginBody = (over = {}) => ({
 const refreshBody = (token = 'T2') => ({ status: 'success', message: 'Token aggiornato.', data: { token, expiresAt: minutes(30) } });
 const storedSession = (over = {}) => ({
     username: 'anna', email: 'a@x.it', role: 'user', remoteDbName: 'mycoregister',
-    refreshTokenExpiryAt: days(90), rememberMe: true, expiresAt: days(90), ...over
+    refreshTokenExpiryAt: days(90), expiresAt: days(90), ...over
 });
 
 let ctx;
@@ -28,7 +28,7 @@ async function setup({ online = true, indexedDB = true, handler, session } = {})
     const authStorage = new AuthStorage();
     await authStorage.init();
     const authEvents = new AuthEvents();
-    const connection = { isOnline: online, online() { return this.isOnline; }, on() {} };
+    const connection = { isOnline: online, online() { return this.isOnline; }, on() { } };
     const service = new AuthService({ connectionService: connection, authStorage, authEvents });
     const log = [];
     for (const type of Object.values(authEvents.eventTypes)) {
@@ -45,25 +45,18 @@ before(async () => {
     ({ AuthService } = await loadClientModule('services/auth/auth.service.js'));
     ({ AuthStorage } = await loadClientModule('services/auth/auth.storage.js'));
     ({ AuthEvents } = await loadClientModule('services/auth/auth.events.js'));
-    console.log = console.warn = console.error = () => {};
+    console.log = console.warn = console.error = () => { };
 });
 after(() => Object.assign(console, realConsole));
 afterEach(async () => {
     for (const service of services.splice(0)) {
-        service.scheduleRefreshRetry = () => {};   // a refresh still in flight must not arm a retry after the test
+        service.scheduleRefreshRetry = () => { };   // a refresh still in flight must not arm a retry after the test
         await service.clearRefreshTimeout();
     }
 });
 
 describe('AuthStorage', () => {
-    it('rememberMe=false: JSON in sessionStorage, nothing in IndexedDB', async () => {
-        const { authStorage } = await setup();
-        await authStorage.save(storedSession({ rememberMe: false }));
-        assert.equal(JSON.parse(sessionStorage.getItem(SESSION_KEY)).username, 'anna');
-        assert.equal([...indexedDB._databases.get('auth_storage_db').get('auth_store').data.keys()].length, 0);
-        assert.equal((await authStorage.load()).username, 'anna');
-    });
-    it('rememberMe=true: stored in IndexedDB only, and survives a new instance', async () => {
+    it('stored in IndexedDB only, and survives a new instance', async () => {
         const { authStorage } = await setup();
         await authStorage.save(storedSession());
         assert.equal(sessionStorage.getItem(SESSION_KEY), null);
@@ -73,25 +66,25 @@ describe('AuthStorage', () => {
     });
     it('save replaces the session kept in the other location', async () => {
         const { authStorage } = await setup();
-        await authStorage.save(storedSession({ username: 'old', rememberMe: true }));
-        await authStorage.save(storedSession({ username: 'new', rememberMe: false }));
+        await authStorage.save(storedSession({ username: 'old' }));
+        await authStorage.save(storedSession({ username: 'new' }));
         assert.equal((await authStorage.load()).username, 'new');
-        await authStorage.save(storedSession({ username: 'newer', rememberMe: true }));
+        await authStorage.save(storedSession({ username: 'newer' }));
         assert.equal(sessionStorage.getItem(SESSION_KEY), null);
         assert.equal((await authStorage.load()).username, 'newer');
     });
     it('clear removes the session from every location', async () => {
         const { authStorage } = await setup();
-        await authStorage.save(storedSession({ rememberMe: true }));
+        await authStorage.save(storedSession());
         await authStorage.clear();
         assert.equal(await authStorage.load(), null);
-        await authStorage.save(storedSession({ rememberMe: false }));
+        await authStorage.save(storedSession());
         await authStorage.clear();
         assert.equal(await authStorage.load(), null);
     });
     it('without IndexedDB a remembered session falls back to sessionStorage', async () => {
         const { authStorage } = await setup({ indexedDB: false });
-        await authStorage.save(storedSession({ rememberMe: true }));
+        await authStorage.save(storedSession());
         assert.ok(sessionStorage.getItem(SESSION_KEY));
         assert.equal((await authStorage.load()).username, 'anna');
         await authStorage.clear();
@@ -142,7 +135,7 @@ describe('AuthService: login', () => {
         assert.ok(!/"refreshToken"|"token"|"accessToken"/.test(everything), 'no token-bearing keys');
 
         const session = await service.getSessionInfo();
-        assert.deepEqual(Object.keys(session).sort(), ['email', 'expiresAt', 'refreshTokenExpiryAt', 'remoteDbName', 'rememberMe', 'role', 'username'].sort());
+        assert.deepEqual(Object.keys(session).sort(), ['email', 'expiresAt', 'refreshTokenExpiryAt', 'remoteDbName', 'role', 'username'].sort());
         assert.equal(session.remoteDbName, 'mycoregister');
         assert.equal(await service.getToken(), 'tok_login_1');
         assert.deepEqual(types(), ['auth:login-start', 'auth:login-success', 'auth:authenticated', 'auth:sync-online']);
@@ -152,19 +145,13 @@ describe('AuthService: login', () => {
         await service.handleLogin('anna', 'pw', false);
         for (const event of log.filter(e => e.type !== 'auth:login-start')) assert.equal(event.token, 'tok_login_1', event.type);
     });
-    it('session expiry: 90 days when remembered (IndexedDB), 1 day otherwise (sessionStorage)', async () => {
+    it('session expiry: 90 days when remembered (IndexedDB)', async () => {
         let c = await setup({ handler: loginHandler });
         await c.service.handleLogin('anna', 'pw', true);
         let session = await c.service.getSessionInfo();
         assert.ok(Math.abs(new Date(session.expiresAt) - Date.now() - 90 * 864e5) < 5000);
         assert.equal(sessionStorage.getItem(SESSION_KEY), null);
         await c.service.clearRefreshTimeout();
-
-        c = await setup({ handler: loginHandler });
-        await c.service.handleLogin('anna', 'pw', false);
-        session = await c.service.getSessionInfo();
-        assert.ok(Math.abs(new Date(session.expiresAt) - Date.now() - 864e5) < 5000);
-        assert.ok(sessionStorage.getItem(SESSION_KEY));
     });
     it('server messages are surfaced; a malformed success response is a login failure', async () => {
         let c = await setup({ handler: () => ({ status: 403, body: { message: 'Email non verificata. Verifica prima la tua email.' } }) });
@@ -311,11 +298,6 @@ describe('AuthService: authFetch', () => {
         const { service } = await prepare({ handler: () => { throw new TypeError('Failed to fetch'); } });
         await assert.rejects(service.authFetch('/api/auth/me'), TypeError);
     });
-    it('getCurrentUser recovers from an expired access token', async () => {
-        const { service } = await prepare({ handler: router() });
-        assert.deepEqual(await service.getCurrentUser(), { username: 'anna' });
-        assert.equal(await service.getToken(), 'T2');
-    });
     it('changePassword: recovers from an expired token, surfaces server errors, refuses offline', async () => {
         let c = await prepare({ handler: router() });
         assert.equal(await c.service.changePassword('anna', 'old', 'new'), true);
@@ -333,22 +315,20 @@ describe('AuthService: authFetch', () => {
 describe('AuthService: logout', () => {
     const logoutOk = () => ({ status: 200, body: { status: 'success' } });
 
-    for (const rememberMe of [true, false]) {
-        it(`rememberMe=${rememberMe}: needs no access token, clears session and token`, async () => {
-            const { service, calls, authStorage, types } = await setup({ handler: logoutOk, session: storedSession({ rememberMe }) });
-            service._setAccessToken('OLD', minutes(-40));     // idle for 40 minutes: access token long expired
-            service.userAuthenticated = true;
-            assert.equal(await service.handleLogout(), true);
-            assert.equal(calls.length, 1);
-            assert.deepEqual([calls[0].method, calls[0].url, calls[0].body], ['POST', '/api/auth/logout', '{}']);
-            assert.equal(calls[0].headers.authorization, undefined);
-            assert.equal(calls[0].headers['content-type'], 'application/json');
-            assert.equal(await authStorage.load(), null);
-            assert.equal(await service.getToken(), null);
-            assert.equal(service.isAuthenticated(), false);
-            assert.deepEqual(types(), ['auth:logout-start', 'auth:logout-success', 'auth:unauthenticated', 'auth:sync-offline']);
-        });
-    }
+    it(`needs no access token, clears session and token`, async () => {
+        const { service, calls, authStorage, types } = await setup({ handler: logoutOk, session: storedSession() });
+        service._setAccessToken('OLD', minutes(-40));     // idle for 40 minutes: access token long expired
+        service.userAuthenticated = true;
+        assert.equal(await service.handleLogout(), true);
+        assert.equal(calls.length, 1);
+        assert.deepEqual([calls[0].method, calls[0].url, calls[0].body], ['POST', '/api/auth/logout', '{}']);
+        assert.equal(calls[0].headers.authorization, undefined);
+        assert.equal(calls[0].headers['content-type'], 'application/json');
+        assert.equal(await authStorage.load(), null);
+        assert.equal(await service.getToken(), null);
+        assert.equal(service.isAuthenticated(), false);
+        assert.deepEqual(types(), ['auth:logout-start', 'auth:logout-success', 'auth:unauthenticated', 'auth:sync-offline']);
+    });
     it('works with no token in memory at all (e.g. right after a reload)', async () => {
         const { service, calls } = await setup({ handler: logoutOk, session: storedSession() });
         assert.equal(await service.handleLogout(), true);
@@ -386,7 +366,7 @@ describe('AuthService: validStoredToken (kept for admin.service / auth.users)', 
 });
 
 // ---- startup and reconnect (Phase 6) ----
-const never = () => new Promise(() => {});
+const never = () => new Promise(() => { });
 
 describe('AuthService: cold start', () => {
     async function start({ session, online = true, handler, seed, config = {} } = {}) {
@@ -673,8 +653,8 @@ describe('LoginComponent: login required messages', () => {
     it('a login requested during app startup (before the component existed) is shown by init()', async () => {
         const dom = fakeDocument();
         const login = component({ isAuthenticated: () => false, getLoginRequiredReason: () => 'refresh-rejected' }, new AuthEvents());
-        login.setupDOMreferences = () => {};
-        login.updateLoginVisibility = () => {};
+        login.setupDOMreferences = () => { };
+        login.updateLoginVisibility = () => { };
         login.init();
         assert.equal(dom.error.hidden, false);
         assert.match(dom.error.textContent, /non è più valida sul server/);
@@ -682,13 +662,13 @@ describe('LoginComponent: login required messages', () => {
     it('init() shows no message when the user is authenticated or no login is needed', async () => {
         let dom = fakeDocument();
         let login = component({ isAuthenticated: () => true, getLoginRequiredReason: () => 'session-expired' }, new AuthEvents());
-        login.setupDOMreferences = () => {}; login.updateLoginVisibility = () => {};
+        login.setupDOMreferences = () => { }; login.updateLoginVisibility = () => { };
         login.init();
         assert.equal(dom.error.hidden, true);
 
         dom = fakeDocument();
         login = component({ isAuthenticated: () => false, getLoginRequiredReason: () => null }, new AuthEvents());
-        login.setupDOMreferences = () => {}; login.updateLoginVisibility = () => {};
+        login.setupDOMreferences = () => { }; login.updateLoginVisibility = () => { };
         login.init();
         assert.equal(dom.error.hidden, true);
     });

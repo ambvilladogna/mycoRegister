@@ -521,23 +521,6 @@ h2 {
   color: #764ba2;
 }
 
-.auth-checkbox-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 20px;
-}
-
-.auth-checkbox-group input[type="checkbox"] {
-  width: auto;
-}
-
-.auth-checkbox-group label {
-  margin-bottom: 0;
-  font-size: 14px;
-  color: #6c757d;
-}
-
 .auth-success-message {
   background: #d4edda;
   color: #155724;

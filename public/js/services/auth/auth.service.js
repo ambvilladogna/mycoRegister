@@ -65,10 +65,6 @@ class AuthService {
             console.log('AUTH: expired session found in storage');
             return null;
         }
-        // if (session.hasOwnProperty('rememberMe') && !session.rememberMe) {
-        //     console.log('AUTH: rememberMe found in storage set to false');
-        //     return null;
-        // }
         return session;
     }
 
@@ -464,7 +460,7 @@ class AuthService {
     }
 
     // Handle login form submission
-    async handleLogin(username, password, rememberMe = false) {
+    async handleLogin(username, password) {
         // Dispatch login start event
         this.authEvents.dispatch('auth:login-start', { username });
 
@@ -509,9 +505,7 @@ class AuthService {
                     role: userData.role,
                     remoteDbName: dbName,
                     refreshTokenExpiryAt: refreshTokenExpiresAt,
-                    rememberMe: rememberMe,
-                    // 90 days when remembered, 1 day otherwise
-                    expiresAt: new Date(Date.now() + (rememberMe ? 90 : 1) * 24 * 60 * 60 * 1000).toISOString()
+                    expiresAt: refreshTokenExpiresAt
                 };
                 await this.authStorage.save(session);
                 // The access token lives in memory: set it before any event is dispatched
@@ -631,34 +625,6 @@ class AuthService {
         await this.requireNewLogin('refresh-expired');
         console.log('SyncOfflineAuth: refresh session expired, going to login');
         return false;
-    }
-
-    async getCurrentUser() {
-        try {
-            // If online, verify from server
-            if (this.connectionService.online()) {
-                try {
-                    const response = await this.authFetch(`${this.API_BASE_URL}/me`);
-                    if (response.ok) {
-                        const serverData = await response.json();
-
-                        if (serverData && serverData.data) {
-                            return serverData.data.user;
-                        }
-                    } else if (response.status !== 401) {
-                        const error = (await response.json()).message;
-                        throw new Error(`${response.status} - ${error}`);
-                    }
-                    // 401: authFetch already tried to refresh and refreshTokenSilently handled the outcome
-                } catch (fetchError) {
-                    console.warn('Error fetching user data from server:', fetchError);
-                }
-            }
-            return null;
-        } catch (error) {
-            console.error('Error in getCurrentUser:', error);
-            return null;
-        }
     }
 
     async changePassword(username, oldPassword, newPassword) {

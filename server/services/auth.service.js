@@ -486,7 +486,7 @@ const changePassword = async (username, currentPassword, newPassword) => {
     const authenticated = await userManager.authenticateUser(userDoc.email, currentPassword);
 
     if (!authenticated) {
-        throw new Error('Password non valida.');
+        throw new Error('Password attuale non valida.');
     }
 
     // Update password

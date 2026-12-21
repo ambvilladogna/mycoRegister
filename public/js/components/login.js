@@ -212,7 +212,6 @@ class LoginComponent {
 
     const username = document.getElementById('auth-login-username').value.trim();
     const password = document.getElementById('auth-login-password').value;
-    const rememberMe = document.getElementById('auth-remember-me').checked;
 
     // Simple regex for email validation
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -228,7 +227,7 @@ class LoginComponent {
     const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
     if (submitBtn) submitBtn.disabled = true;
     try {
-      await this.authService.handleLogin(username, password, rememberMe);
+      await this.authService.handleLogin(username, password);
       // error handling is done via this.authEvents
     } finally {
       if (submitBtn) submitBtn.disabled = false;

@@ -25,7 +25,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const minutes = m => new Date(Date.now() + m * 60e3).toISOString();
 const storedSession = (over = {}) => ({
     username: 'anna', email: 'a@x.it', role: 'user', remoteDbName: 'mycoregister',
-    refreshTokenExpiryAt: minutes(60 * 24 * 90), rememberMe: true, expiresAt: minutes(60 * 24 * 90), ...over
+    refreshTokenExpiryAt: minutes(60 * 24 * 90), expiresAt: minutes(60 * 24 * 90), ...over
 });
 const refreshOk = (token = 'T2') => ({ status: 200, body: { data: { token, expiresAt: minutes(30) } } });
 const loginOk = () => ({ status: 200, body: { data: { user: { username: 'anna', email: 'a@x.it', role: 'user' }, token: 'TL', tokenExpiresAt: minutes(30), refreshTokenExpiresAt: minutes(60 * 24 * 90), dbName: 'mycoregister' } } });
