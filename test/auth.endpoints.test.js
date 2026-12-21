@@ -338,7 +338,7 @@ describe('cookie config', () => {
         assert.equal(r.status, 0, r.stderr);
         const c = JSON.parse(r.stdout);
         assert.deepEqual([c.name, c.secure, c.path, c.sameSite, c.httpOnly], ['__Secure-mr_refresh', true, '/api/auth', 'strict', true]);
-        assert.deepEqual(c.allowedOrigins, ['https://registro.example.test', 'http://localhost:3000', 'https://192.168.1.183']);
+        assert.deepEqual(c.allowedOrigins, ['https://registro.example.test']);
     });
     it('dev over http: plain name + Secure off + extra origins', () => {
         const r = load({ REFRESH_COOKIE_NAME: 'mr_refresh', REFRESH_COOKIE_SECURE: 'false', BASE_URL: 'http://localhost:8080/app', AUTH_ALLOWED_ORIGINS: 'http://192.168.1.183:8080, https://x.test' });
