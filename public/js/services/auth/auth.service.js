@@ -20,6 +20,15 @@ class AuthService {
         // Auto-refresh token setup
         this.refreshTimeout = null;
         this.tokenRefreshThreshold = 120000; // 2 minute before expiry
+        this.refreshTimeoutMs = config.refreshTimeoutMs || 8000; // a refresh request that hangs longer is treated as a network failure
+
+        // Retry of a refresh that failed for network / server reasons (last delay is repeated)
+        this.refreshRetryDelays = config.refreshRetryDelays || [15000, 30000, 60000, 120000];
+        this._refreshRetryCount = 0;
+        this._refreshRetryTimeout = null;
+
+        // Why the user has to log in again (null if no new login is needed)
+        this.loginRequiredReason = null;
     }
 
     async init() {
@@ -134,62 +143,68 @@ class AuthService {
         }
     }
 
+    /**
+     * Cold start. The user is authenticated from the stored session metadata at once (offline
+     * semantics): the UI and the local database never wait for the network. When online the
+     * access token is then obtained in the background; its outcome drives the sync state
+     * (refreshTokenSilently emits SYNC_ONLINE on success, unauthenticated on a 401).
+     */
     async checkAuthenticationStatus() {
         try {
-            // at startup we need to manage it differently as we don't
-            // know where any session was stored
             const session = await this.authStorage.load();
             if (!session) {
-                throw new Error('Non è stata trovata alcuna sessione precedente');
-            }
-            const validSession = session.hasOwnProperty('expiresAt') && new Date(session.expiresAt) > new Date();
-            if (!validSession) {
-                throw new Error('Non è stata trovata alcuna sessione valida');
-            }
-            // Valid session found
-            if (!this.connectionService.online()) {
-                // consider the user authenticated while offline
-                this.emitAuthenticated();
-                this.emitSyncOffline();
-                console.log('AUTH: offline with valid session found, user is authenticated');
-                return;
-            }
-            // Valid session found and online
-            const { token, expiresAt } = await this.validStoredToken();
-            const validRefreshToken = this.hasValidRefreshSession(session);
-            if (token) {
-                this.emitAuthenticated();
-                this.emitSyncOnline();
-                console.log('AUTH: online with valid token found, user is authenticated');
-                this.setupTokenRefresh(expiresAt);
-                return;
-            }
-            // No valid token, check if we can refresh
-            if (validRefreshToken) {
-                console.log('AUTH: online with no valid token found, trying to refresh token');
-                await this.refreshTokenSilently();
-                return;
-                // refreshTokenSilently will dispatch 
-                // authenticated or unauthenticated events
-            }
-            // valid session but no token and cannot refresh it
-            if (confirm("Sei online, ma non sono state trovate credenziali valide per sincronizzare il database.\n Puoi scegliere di continuare a lavorare con una copia locale dei dati o effettuare un nuovo login.\n Vuoi effettuare un nuovo login?")) {
+                // first visit, or logged out: plain login screen
                 this.emitUnAuthenticated();
                 this.emitSyncOffline();
-                await this.clearSession();
-                console.log('AUTH: going to new login, clearing seesion');
-                return false;
+                console.log('AUTH: No previous session found, user is unauthenticated');
+                return;
+            }
+            if (!session.expiresAt || new Date(session.expiresAt) <= new Date()) {
+                await this.requireNewLogin('session-expired');
+                console.log('AUTH: expired session found, user is unauthenticated');
+                return;
+            }
+            const online = this.connectionService.online();
+            if (online && !this.hasValidRefreshSession(session)) {
+                // the server session is over: syncing needs a new login
+                await this.requireNewLogin('refresh-expired');
+                console.log('AUTH: refresh session expired, user is unauthenticated');
+                return;
+            }
+            // Valid session: authenticated right away, sync waits for the token
+            this.emitAuthenticated();
+            this.emitSyncOffline();
+            if (online) {
+                console.log('AUTH: valid session found, refreshing the token in the background');
+                this._startupRefresh = this.refreshTokenSilently().catch(console.error);
             } else {
-                this.emitAuthenticated();
-                this.emitSyncOffline();
-                console.log('AUTH: working offline');
-                return false;
+                console.log('AUTH: offline with valid session found, user is authenticated');
             }
         } catch (error) {
             this.emitUnAuthenticated();
             this.emitSyncOffline();
-            console.log(`AUTH: No valid session found [${error.message}], user is unauthenticated`);
+            console.log(`AUTH: Could not check the stored session [${error.message}], user is unauthenticated`);
         }
+    }
+
+    /**
+     * The connection with the server cannot be restored without a new login:
+     * unauthenticate, drop the session and tell the UI why (it decides what to show)
+     */
+    async requireNewLogin(reason) {
+        this.emitUnAuthenticated();
+        this.emitSyncOffline();
+        await this.clearSession();
+        this.requestLogin(reason);
+    }
+
+    requestLogin(reason) {
+        this.loginRequiredReason = reason;
+        this.authEvents.dispatch('auth:needs-login', { reason });
+    }
+
+    getLoginRequiredReason() {
+        return this.loginRequiredReason;
     }
 
     async setupConnectionListeners() {
@@ -201,8 +216,9 @@ class AuthService {
 
         // Handle offline state
         this.connectionService.on('offline', () => {
-            // Connection is now offline
+            // Connection is now offline: refreshing is pointless until it is back
             this.emitSyncOffline();
+            this.clearRefreshTimeout();
         });
     }
 
@@ -211,6 +227,10 @@ class AuthService {
         if (this.refreshTimeout) {
             clearTimeout(this.refreshTimeout);
             this.refreshTimeout = null;
+        }
+        if (this._refreshRetryTimeout) {
+            clearTimeout(this._refreshRetryTimeout);
+            this._refreshRetryTimeout = null;
         }
     }
 
@@ -285,6 +305,7 @@ class AuthService {
     async clearSession() {
         // Clear session data and the in-memory access token
         this._setAccessToken(null, null);
+        this._refreshRetryCount = 0;
         await this.authStorage.clear();
         await this.clearRefreshTimeout();
     }
@@ -355,6 +376,8 @@ class AuthService {
                     this.authEvents.dispatch('auth:refresh-failed', {
                         reason: 'Nessun token di aggiornamento valido disponibilie'
                     });
+                    await this.clearSession();
+                    this.requestLogin('refresh-expired');
                     console.log('Refreshing token: no valid refresh token found, user is unauthenticated');
                     return false;
                 }
@@ -364,7 +387,8 @@ class AuthService {
                     headers: {
                         'Content-Type': 'application/json'
                     },
-                    body: '{}'
+                    body: '{}',
+                    signal: this._timeoutSignal(this.refreshTimeoutMs)
                 });
                 if (response.status === 401) {
                     // the server no longer accepts the session (revoked, expired, account deleted)
@@ -374,6 +398,7 @@ class AuthService {
                         reason: 'Sessione non più valida sul server'
                     });
                     await this.clearSession();
+                    this.requestLogin('refresh-rejected');
                     console.log('Refreshing token: session rejected by the server, user is unauthenticated');
                     return false;
                 }
@@ -389,6 +414,7 @@ class AuthService {
                 const { token, expiresAt } = responseData.data;
                 // The token must be readable through getToken() before any event is dispatched
                 this._setAccessToken(token, expiresAt);
+                this._refreshRetryCount = 0;
                 // If sync was already online, dbService reacts to REFRESH_SUCCESS alone
                 // (rebuilds the remote DB and restarts sync): SYNC_ONLINE only on a transition
                 const wasSyncOnline = this.syncOnline;
@@ -405,8 +431,10 @@ class AuthService {
                 console.log('Refreshing token: token refreshed successfully');
                 return true;
             } catch (error) {
-                await this.safeFallbackToOffline('token-refresh', error);
+                const sessionKept = await this.safeFallbackToOffline('token-refresh', error);
                 console.error('Silent token refresh failed:', error);
+                // network / server trouble: try again later instead of staying offline until a reload
+                if (sessionKept) this.scheduleRefreshRetry();
                 return false;
             } finally {
                 this._refreshingToken = false;
@@ -415,6 +443,24 @@ class AuthService {
         })();
 
         return this._refreshingTokenPromise;
+    }
+
+    scheduleRefreshRetry() {
+        const delays = this.refreshRetryDelays;
+        const delay = delays[Math.min(this._refreshRetryCount, delays.length - 1)];
+        this._refreshRetryCount++;
+        this._refreshRetryTimeout = setTimeout(() => {
+            this._refreshRetryTimeout = null;
+            this.refreshTokenSilently().catch(console.error);
+        }, delay);
+    }
+
+    // AbortSignal.timeout is missing in older browsers
+    _timeoutSignal(ms) {
+        if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(), ms);
+        return controller.signal;
     }
 
     // Handle login form submission
@@ -470,6 +516,8 @@ class AuthService {
                 await this.authStorage.save(session);
                 // The access token lives in memory: set it before any event is dispatched
                 this._setAccessToken(token, tokenExpiresAt);
+                this._refreshRetryCount = 0;
+                this.loginRequiredReason = null;
                 this.setupTokenRefresh(tokenExpiresAt);
 
                 // Dispatch login success event
@@ -539,62 +587,50 @@ class AuthService {
     }
 
     /**
-    * Sync offline activity when returning online
-    * Call this when network connectivity is restored
+    * Connection restored: bring the server connection back.
+    * Without a valid session there is nothing to restore (and the user must log in again); with a
+    * session but no access token in memory (cold start while offline, token expired meanwhile)
+    * the token is refreshed through the cookie.
     */
     async syncOfflineAuthentication() {
         const session = await this.validStoredSession();
         if (!session) {
             if (this.isAuthenticated()) {
                 console.log('SyncOfflineAuth: no valid session found, cannot sync offline data');
-                alert("Sei online ma non sono state trovate credenziali valide per sincronizzare il database.\n Effettua un nuovo login.");
-                this.emitUnAuthenticated();
-                this.emitSyncOffline();
-                this.clearSession();
+                await this.requireNewLogin('session-expired');
             }
             return false;
-        } else {
-            if (!this.connectionService.online()) {
-                // working offline, nothing to sync
-                this.emitSyncOffline();
-                console.log('SyncOfflineAuth: working offline, nothing to sync');
-                return true;
-            } else {
-                const { token, expiresAt } = await this.validStoredToken();
-                const validRefreshToken = this.hasValidRefreshSession(session);
-                if (token) {
-                    console.log('SyncOfflineAuth: found token, user is authenticated');
-                    this.emitAuthenticated();
-                    this.emitSyncOnline();
-                    this.setupTokenRefresh(expiresAt);
-                    return true;
-                }
-                // No valid token, check if we can refresh
-                if (validRefreshToken) {
-                    console.log('SyncOfflineAuth: online with no valid token found, trying to refresh token');
-                    const res = await this.refreshTokenSilently();
-                    if (res) {
-                        console.log('SyncOfflineAuth: successfully refreshed token');
-                        return true;
-                    } else {
-                        // refreshTokenSilently has already handled the failure (fallback to offline or unauthenticated)
-                        return true;
-                    }
-                }
-                // valid session but cannot refresh token
-                if (confirm("Sei online, ma non sono state trovate credenziali valide per sincronizzare il database.\n Puoi scegliere di continuare a lavorare con una copia locale dei dati o effettuare un nuovo login.\n Vuoi effettuare un nuovo login?")) {
-                    this.emitUnAuthenticated();
-                    this.emitSyncOffline();
-                    await this.clearSession();
-                    console.log('SyncOfflineAuth: going to new login, clearing seesion');
-                    return false;
-                } else {
-                    this.emitSyncOffline();
-                    console.log('SyncOfflineAuth: working offline');
-                    return false;
-                }
-            }
         }
+        if (!this.connectionService.online()) {
+            // working offline, nothing to sync
+            this.emitSyncOffline();
+            console.log('SyncOfflineAuth: working offline, nothing to sync');
+            return true;
+        }
+        const { token, expiresAt } = await this.validStoredToken();
+        if (token) {
+            console.log('SyncOfflineAuth: found token, user is authenticated');
+            this.emitAuthenticated();
+            if (!this.syncOnline) {
+                this.emitSyncOnline();
+            }
+            this.setupTokenRefresh(expiresAt);
+            return true;
+        }
+        // No valid token, check if we can refresh
+        if (this.hasValidRefreshSession(session)) {
+            console.log('SyncOfflineAuth: online with no valid token found, trying to refresh token');
+            const res = await this.refreshTokenSilently();
+            if (res) {
+                console.log('SyncOfflineAuth: successfully refreshed token');
+            }
+            // otherwise refreshTokenSilently has already handled the failure (fallback to offline or unauthenticated)
+            return true;
+        }
+        // the server session is over: syncing needs a new login
+        await this.requireNewLogin('refresh-expired');
+        console.log('SyncOfflineAuth: refresh session expired, going to login');
+        return false;
     }
 
     async getCurrentUser() {

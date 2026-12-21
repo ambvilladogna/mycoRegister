@@ -19,6 +19,8 @@ class AuthEvents {
             // Authentication state
             AUTHENTICATED: 'auth:authenticated',
             UNAUTHENTICATED: 'auth:unauthenticated',
+            // The server connection cannot be restored without a new login (detail.reason says why)
+            NEEDS_LOGIN: 'auth:needs-login',
 
             // Login events
             LOGIN_START: 'auth:login-start',

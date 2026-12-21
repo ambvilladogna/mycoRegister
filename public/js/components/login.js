@@ -4,6 +4,13 @@
 // uses /js/services/auth/auth.events.js';
 // uses /js/services/auth/auth.registration.js';
 
+// Why a new login is needed (detail.reason of auth:needs-login)
+const LOGIN_REQUIRED_MESSAGES = {
+  'session-expired': 'La sessione è scaduta. Effettua di nuovo il login.',
+  'refresh-expired': 'La sessione di sincronizzazione è scaduta. Effettua di nuovo il login per sincronizzare i dati.',
+  'refresh-rejected': 'La sessione non è più valida sul server. Effettua di nuovo il login.'
+};
+
 class LoginComponent {
   constructor(config) {
     this.authService = config.authService;
@@ -22,6 +29,10 @@ class LoginComponent {
     this.setupDOMreferences();
     // Initial UI state based on current auth status
     this.updateLoginVisibility();
+    // A login may already have been requested while the app was starting up
+    if (!this.authService.isAuthenticated()) {
+      this.showLoginRequired(this.authService.getLoginRequiredReason());
+    }
     // Set up auth event listeners
     this.setupAuthListeners();
   }
@@ -84,6 +95,9 @@ class LoginComponent {
     this.authEvents.on(this.authEvents.eventTypes.UNAUTHENTICATED, async () => {
       this.showAuthContainer();
     });
+    this.authEvents.on(this.authEvents.eventTypes.NEEDS_LOGIN, async (payload) => {
+      this.showLoginRequired(payload.detail.reason);
+    });
     this.authEvents.on(this.authEvents.eventTypes.LOGIN_SUCCESS, async () => {
       this.loginSuccess();
     });
@@ -142,6 +156,11 @@ class LoginComponent {
 
   loginFail(payload) {
     this.showMessage(payload.error, 'error');
+  }
+
+  showLoginRequired(reason) {
+    const message = LOGIN_REQUIRED_MESSAGES[reason];
+    if (message) this.showMessage(message, 'error');
   }
 
   showForm(formType) {

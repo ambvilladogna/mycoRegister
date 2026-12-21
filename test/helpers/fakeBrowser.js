@@ -75,8 +75,9 @@ function installBrowser({ indexedDB = true } = {}) {
         delete globalThis.indexedDB;
         globalThis.window = {};
     }
-    globalThis.confirm = () => false;
-    globalThis.alert = () => {};
+    // the service layer must never open dialogs
+    globalThis.confirm = () => { throw new Error('confirm() must not be called by the service layer'); };
+    globalThis.alert = () => { throw new Error('alert() must not be called by the service layer'); };
 }
 
 // fetch stub: handler(url, { method, headers, body }) returns { status, body } (or throws)
@@ -87,24 +88,55 @@ function installFetch(handler) {
     globalThis.fetch = async (url, init = {}) => {
         const headers = {};
         new Headers(init.headers).forEach((value, key) => { headers[key] = value; });
-        const call = { url, method: init.method || 'GET', headers, body: init.body };
+        const call = { url, method: init.method || 'GET', headers, body: init.body, signal: init.signal };
         calls.push(call);
-        const { status = 200, body = {} } = await current(call);
+        // like the real fetch, give up when the signal aborts
+        const aborted = init.signal ? new Promise((resolve, reject) => {
+            if (init.signal.aborted) reject(init.signal.reason);
+            init.signal.addEventListener('abort', () => reject(init.signal.reason));
+        }) : null;
+        // Node's AbortSignal.timeout() timer is unref'd (a browser keeps it): hold the loop open meanwhile
+        const keepAlive = aborted ? setInterval(() => {}, 1000) : null;
+        let response;
+        try {
+            response = await (aborted ? Promise.race([Promise.resolve(current(call)), aborted]) : current(call));
+        } finally {
+            if (keepAlive) clearInterval(keepAlive);
+        }
+        const { status = 200, body = {} } = response;
         return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
     };
     return calls;
 }
 
 // The client files are ES modules inside a CommonJS package: import copies as .mjs
+// (transform: optional source rewrite, e.g. to swap a bundled dependency for a fake)
 const loaded = {};
-async function loadClientModule(file) {
+async function loadClientModule(file, transform) {
     if (!loaded[file]) {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mr-client-'));
         const target = path.join(dir, `${path.basename(file, '.js')}.mjs`);
-        fs.copyFileSync(path.join(__dirname, '..', '..', 'public', 'js', file), target);
+        let source = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', file), 'utf8');
+        if (transform) source = transform(source);
+        fs.writeFileSync(target, source);
         loaded[file] = import(pathToFileURL(target).href);
     }
     return loaded[file];
 }
 
-module.exports = { installBrowser, installFetch, loadClientModule };
+// Stands in for OnlineService: handlers are called synchronously, one after the other,
+// without awaiting each (exactly what OnlineService.emit does)
+function makeConnection(online = true) {
+    const handlers = { online: [], offline: [] };
+    return {
+        isOnline: online,
+        online() { return this.isOnline; },
+        on(event, fn) { handlers[event].push(fn); return this; },
+        async emit(event) {
+            this.isOnline = event === 'online';
+            await Promise.all(handlers[event].map(fn => fn()));
+        }
+    };
+}
+
+module.exports = { installBrowser, installFetch, loadClientModule, makeConnection };

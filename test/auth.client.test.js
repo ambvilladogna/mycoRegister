@@ -2,7 +2,7 @@
 // running against a fake browser (storages, IndexedDB) and a stubbed fetch.
 const { describe, it, before, after, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { installBrowser, installFetch, loadClientModule } = require('./helpers/fakeBrowser');
+const { installBrowser, installFetch, loadClientModule, makeConnection } = require('./helpers/fakeBrowser');
 
 let AuthService, AuthStorage, AuthEvents;
 const realConsole = { log: console.log, warn: console.warn, error: console.error };
@@ -48,7 +48,12 @@ before(async () => {
     console.log = console.warn = console.error = () => {};
 });
 after(() => Object.assign(console, realConsole));
-afterEach(async () => { for (const service of services.splice(0)) await service.clearRefreshTimeout(); });
+afterEach(async () => {
+    for (const service of services.splice(0)) {
+        service.scheduleRefreshRetry = () => {};   // a refresh still in flight must not arm a retry after the test
+        await service.clearRefreshTimeout();
+    }
+});
 
 describe('AuthStorage', () => {
     it('rememberMe=false: JSON in sessionStorage, nothing in IndexedDB', async () => {
@@ -205,7 +210,8 @@ describe('AuthService: refreshTokenSilently', () => {
         service._setAccessToken('OLD', minutes(10));
         service.userAuthenticated = true;
         assert.equal(await service.refreshTokenSilently(), false);
-        assert.deepEqual(types(), ['auth:refresh-start', 'auth:unauthenticated', 'auth:sync-offline', 'auth:refresh-failed']);
+        assert.deepEqual(types(), ['auth:refresh-start', 'auth:unauthenticated', 'auth:sync-offline', 'auth:refresh-failed', 'auth:needs-login']);
+        assert.equal(service.getLoginRequiredReason(), 'refresh-rejected');
         assert.equal(await authStorage.load(), null);
         assert.equal(await service.getToken(), null);
         assert.equal(service.isAuthenticated(), false);
@@ -241,6 +247,8 @@ describe('AuthService: refreshTokenSilently', () => {
         c = await setup({ session: storedSession({ refreshTokenExpiryAt: minutes(-1) }) });
         assert.equal(await c.service.refreshTokenSilently(), false);
         assert.ok(c.types().includes('auth:refresh-failed'));
+        assert.equal(c.service.getLoginRequiredReason(), 'refresh-expired');
+        assert.equal(await c.authStorage.load(), null);
         assert.equal(c.calls.length, 0);
     });
     it('offline: keeps the user authenticated without a request', async () => {
@@ -377,44 +385,93 @@ describe('AuthService: validStoredToken (kept for admin.service / auth.users)', 
     });
 });
 
-describe('AuthService: startup with the cookie design', () => {
-    async function start({ session, online = true, handler, seed } = {}) {
+// ---- startup and reconnect (Phase 6) ----
+const never = () => new Promise(() => {});
+
+describe('AuthService: cold start', () => {
+    async function start({ session, online = true, handler, seed, config = {} } = {}) {
         installBrowser();
         const calls = installFetch(handler || (() => { throw new Error('unexpected fetch'); }));
         if (seed) await seed();
-        if (session) { const s = new AuthStorage(); await s.init(); await s.save(session); }
+        if (session) { const st = new AuthStorage(); await st.init(); await st.save(session); }
         const authEvents = new AuthEvents();
-        const connection = { online: () => online, on() {} };
-        const service = await AuthService.create({ connectionService: connection, authStorage: new AuthStorage(), authEvents });
+        const log = [];
+        for (const type of Object.values(authEvents.eventTypes)) authEvents.on(type, e => log.push({ type, detail: e.detail }));
+        const connection = makeConnection(online);
+        const service = await AuthService.create({ connectionService: connection, authStorage: new AuthStorage(), authEvents, ...config });
         services.push(service);
-        return { service, calls };
+        return { service, calls, log, connection, types: () => log.map(e => e.type) };
     }
 
-    it('after a reload the session is restored and the token comes back through the cookie', async () => {
-        const { service, calls } = await start({ session: storedSession(), handler: () => ({ status: 200, body: refreshBody('T9') }) });
-        assert.deepEqual(urls(calls), ['POST /refresh-token']);
-        assert.equal(calls[0].body, '{}');
-        assert.equal(service.isAuthenticated(), true);
-        assert.equal(service.isSyncOnline(), true);
-        assert.equal(await service.getToken(), 'T9');
-    });
-    it('offline reload: authenticated from the session metadata, no request', async () => {
-        const { service, calls } = await start({ session: storedSession(), online: false });
-        assert.equal(calls.length, 0);
+    it('authenticates from the session metadata without waiting for the network', async () => {
+        const { service, calls, types } = await start({ session: storedSession(), handler: never, config: { refreshTimeoutMs: 60 } });
+        // create() has returned although the refresh request never completes
         assert.equal(service.isAuthenticated(), true);
         assert.equal(service.isSyncOnline(), false);
+        assert.equal(await service.getToken(), null);
+        assert.deepEqual(urls(calls), ['POST /refresh-token']);
+        assert.deepEqual(types(), ['auth:authenticated', 'auth:sync-offline', 'auth:refresh-start']);
     });
-    it('reload when the server no longer knows the session: unauthenticated, session cleared', async () => {
-        const { service } = await start({ session: storedSession(), handler: () => ({ status: 401, body: {} }) });
+    it('the background refresh then brings sync online (token first, then sync-online)', async () => {
+        const { service, calls, log, types } = await start({ session: storedSession(), handler: () => ({ status: 200, body: refreshBody('T9') }) });
+        await service._startupRefresh;
+        assert.equal(calls[0].body, '{}');
+        assert.equal(service.isSyncOnline(), true);
+        assert.equal(await service.getToken(), 'T9');
+        assert.deepEqual(types(), ['auth:authenticated', 'auth:sync-offline', 'auth:refresh-start', 'auth:refresh-success', 'auth:authenticated', 'auth:sync-online']);
+        assert.equal(log.filter(e => e.type === 'auth:sync-online').length, 1);
+    });
+    it('a hanging refresh times out: still authenticated (offline), session kept', async () => {
+        const { service } = await start({ session: storedSession(), handler: never, config: { refreshTimeoutMs: 40, refreshRetryDelays: [100000] } });
+        const started = Date.now();
+        await service._startupRefresh;
+        assert.ok(Date.now() - started < 1000);
+        assert.equal(service.isAuthenticated(), true);
+        assert.equal(service.isSyncOnline(), false);
+        assert.equal((await service.getSessionInfo()).username, 'anna');
+    });
+    it('a refresh request is sent with an abort signal', async () => {
+        const { calls } = await start({ session: storedSession(), handler: never, config: { refreshTimeoutMs: 40 } });
+        assert.ok(calls[0].signal instanceof AbortSignal);
+    });
+    it('401 at startup: unauthenticated, login needed (refresh-rejected), session cleared', async () => {
+        const { service, types } = await start({ session: storedSession(), handler: () => ({ status: 401, body: {} }) });
+        await service._startupRefresh;
         assert.equal(service.isAuthenticated(), false);
+        assert.equal(service.getLoginRequiredReason(), 'refresh-rejected');
         assert.equal(await service.getSessionInfo(), null);
+        assert.ok(types().includes('auth:needs-login'));
     });
-    it('expired session metadata: unauthenticated without calling the server', async () => {
-        const { service, calls } = await start({ session: storedSession({ expiresAt: minutes(-5) }) });
+    it('expired refresh session metadata while online: login needed (refresh-expired), no request', async () => {
+        const { service, calls, log } = await start({ session: storedSession({ refreshTokenExpiryAt: minutes(-1) }) });
         assert.equal(service.isAuthenticated(), false);
         assert.equal(calls.length, 0);
+        assert.deepEqual(log.find(e => e.type === 'auth:needs-login').detail.reason, 'refresh-expired');
+        assert.equal(await service.getSessionInfo(), null);
     });
-    it('a session left by the previous version is discarded: the user logs in again', async () => {
+    it('expired refresh session while OFFLINE: still authenticated from the metadata', async () => {
+        const { service, calls } = await start({ session: storedSession({ refreshTokenExpiryAt: minutes(-1) }), online: false });
+        assert.equal(service.isAuthenticated(), true);
+        assert.equal(calls.length, 0);
+    });
+    it('expired session: login needed (session-expired). No session at all: plain login screen, no message', async () => {
+        let c = await start({ session: storedSession({ expiresAt: minutes(-5) }) });
+        assert.equal(c.service.isAuthenticated(), false);
+        assert.equal(c.calls.length, 0);
+        assert.equal(c.service.getLoginRequiredReason(), 'session-expired');
+
+        c = await start({});
+        assert.equal(c.service.isAuthenticated(), false);
+        assert.equal(c.service.getLoginRequiredReason(), null);
+        assert.ok(!c.types().includes('auth:needs-login'));
+    });
+    it('offline cold start: authenticated, no request', async () => {
+        const { service, calls } = await start({ session: storedSession(), online: false });
+        assert.equal(service.isAuthenticated(), true);
+        assert.equal(service.isSyncOnline(), false);
+        assert.equal(calls.length, 0);
+    });
+    it('a session left by the previous version is discarded: the user logs in again (no message)', async () => {
         const { service, calls } = await start({
             seed: async () => {
                 sessionStorage.setItem('browser_mycoRegister_session', 'LEGACYBASE64==');
@@ -422,8 +479,217 @@ describe('AuthService: startup with the cookie design', () => {
             }
         });
         assert.equal(service.isAuthenticated(), false);
+        assert.equal(service.getLoginRequiredReason(), null);
         assert.equal(calls.length, 0);
         assert.deepEqual(Object.keys(sessionStorage), []);
         assert.deepEqual(Object.keys(localStorage), []);
+    });
+    it('after the login screen, logging in clears the "login needed" state and brings sync online', async () => {
+        const { service, types } = await start({ session: storedSession({ expiresAt: minutes(-5) }), handler: () => ({ status: 200, body: loginBody() }) });
+        assert.equal(service.getLoginRequiredReason(), 'session-expired');
+        assert.equal(await service.handleLogin('anna', 'pw', true), true);
+        assert.equal(service.getLoginRequiredReason(), null);
+        assert.equal(service.isSyncOnline(), true);
+        assert.ok(types().includes('auth:sync-online'));
+    });
+    it('never uses confirm() or alert() (they throw in this environment)', async () => {
+        const fs = require('node:fs');
+        const source = fs.readFileSync(require('node:path').join(__dirname, '..', 'public/js/services/auth/auth.service.js'), 'utf8');
+        assert.ok(!/\b(confirm|alert)\(/.test(source));
+    });
+});
+
+describe('AuthService: transient refresh failures are retried', () => {
+    const start = async (handler, session = storedSession()) => {
+        installBrowser();
+        const calls = installFetch(handler);
+        const st = new AuthStorage(); await st.init(); await st.save(session);
+        const authEvents = new AuthEvents();
+        const log = [];
+        for (const type of Object.values(authEvents.eventTypes)) authEvents.on(type, () => log.push(type));
+        const service = await AuthService.create({ connectionService: makeConnection(true), authStorage: new AuthStorage(), authEvents, refreshRetryDelays: [30, 60] });
+        services.push(service);
+        return { service, calls, log };
+    };
+    const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+    it('5xx at startup: offline now, back online by itself once the server answers', async () => {
+        let attempts = 0;
+        const { service, calls, log } = await start(() => (++attempts < 3 ? { status: 503, body: {} } : { status: 200, body: refreshBody('T5') }));
+        await service._startupRefresh;
+        assert.equal(service.isSyncOnline(), false);
+        assert.equal(service.isAuthenticated(), true);
+        await wait(250);
+        assert.equal(attempts, 3);
+        assert.equal(service.isSyncOnline(), true);
+        assert.equal(await service.getToken(), 'T5');
+        assert.equal(log.filter(t => t === 'auth:sync-online').length, 1);
+        assert.equal(calls.length, 3);
+    });
+    it('the backoff grows and is capped at the last delay', async () => {
+        const { service, calls } = await start(() => ({ status: 503, body: {} }));
+        await service._startupRefresh;
+        await wait(300);
+        assert.ok(calls.length >= 4 && calls.length <= 8, `attempts: ${calls.length}`);   // 30ms, then 60ms repeated
+        assert.equal(service.isAuthenticated(), true);
+    });
+    it('retrying stops at a 401 and after logout / going offline', async () => {
+        let attempts = 0;
+        let c = await start(() => (++attempts < 2 ? { status: 503, body: {} } : { status: 401, body: {} }));
+        await c.service._startupRefresh;
+        await wait(200);
+        assert.equal(attempts, 2);
+        assert.equal(c.service.isAuthenticated(), false);
+
+        c = await start(() => ({ status: 503, body: {} }));
+        await c.service._startupRefresh;
+        await c.service.clearSession();
+        const seenBefore = c.calls.length;
+        await wait(150);
+        assert.equal(c.calls.length, seenBefore);
+    });
+});
+
+describe('AuthService: connection restored', () => {
+    async function boot({ session = storedSession(), online = false, handler, token } = {}) {
+        installBrowser();
+        const calls = installFetch(handler || (() => { throw new Error('unexpected fetch'); }));
+        if (session) { const st = new AuthStorage(); await st.init(); await st.save(session); }
+        const authEvents = new AuthEvents();
+        const log = [];
+        for (const type of Object.values(authEvents.eventTypes)) authEvents.on(type, e => log.push({ type, detail: e.detail }));
+        const connection = makeConnection(online);
+        const service = await AuthService.create({ connectionService: connection, authStorage: new AuthStorage(), authEvents });
+        services.push(service);
+        if (token) service._setAccessToken(token, minutes(20));
+        return { service, calls, log, connection, types: () => log.map(e => e.type) };
+    }
+
+    it('offline cold start -> online: no token in memory, so it refreshes and sync comes online', async () => {
+        const { service, connection, calls, types } = await boot({ handler: () => ({ status: 200, body: refreshBody('T7') }) });
+        assert.equal(service.isSyncOnline(), false);
+        await connection.emit('online');
+        assert.deepEqual(urls(calls), ['POST /refresh-token']);
+        assert.equal(await service.getToken(), 'T7');
+        assert.equal(service.isSyncOnline(), true);
+        assert.equal(types().filter(t => t === 'auth:sync-online').length, 1);
+    });
+    it('a short offline spell with a valid token in memory: back online without any request', async () => {
+        const { service, connection, calls, types } = await boot({ online: false, token: 'LIVE' });
+        service.syncOnline = true;
+        await connection.emit('offline');
+        assert.equal(service.isSyncOnline(), false);
+        await connection.emit('online');
+        assert.equal(calls.length, 0);
+        assert.equal(service.isSyncOnline(), true);
+        assert.equal(types().filter(t => t === 'auth:sync-online').length, 1);
+    });
+    it('does not emit sync-online again if it is already online', async () => {
+        const { service, connection, types } = await boot({ online: false, token: 'LIVE' });
+        service.syncOnline = true;
+        connection.isOnline = true;
+        await service.syncOfflineAuthentication();
+        assert.ok(!types().includes('auth:sync-online'));
+    });
+    it('token expired meanwhile: refreshes', async () => {
+        const { service, connection, calls } = await boot({ handler: () => ({ status: 200, body: refreshBody('T8') }) });
+        service._setAccessToken('OLD', minutes(-1));
+        await connection.emit('online');
+        assert.equal(calls.length, 1);
+        assert.equal(await service.getToken(), 'T8');
+    });
+    it('the refresh session expired while offline: login needed, no dialog', async () => {
+        const { service, connection, calls, log } = await boot({ session: storedSession({ refreshTokenExpiryAt: minutes(60) }) });
+        const session = await service.getSessionInfo();
+        await service.authStorage.save({ ...session, refreshTokenExpiryAt: minutes(-1) });   // time passes
+        await connection.emit('online');
+        assert.equal(calls.length, 0);
+        assert.equal(service.isAuthenticated(), false);
+        assert.equal(log.find(e => e.type === 'auth:needs-login').detail.reason, 'refresh-expired');
+    });
+    it('the whole session expired while offline: login needed (session-expired), no dialog', async () => {
+        const { service, connection, log } = await boot();
+        const session = await service.getSessionInfo();
+        await service.authStorage.save({ ...session, expiresAt: minutes(-1) });
+        await connection.emit('online');
+        assert.equal(service.isAuthenticated(), false);
+        assert.equal(log.find(e => e.type === 'auth:needs-login').detail.reason, 'session-expired');
+    });
+    it('the server rejects the session on reconnect (401): login needed', async () => {
+        const { service, connection, log } = await boot({ handler: () => ({ status: 401, body: {} }) });
+        await connection.emit('online');
+        assert.equal(service.isAuthenticated(), false);
+        assert.equal(log.find(e => e.type === 'auth:needs-login').detail.reason, 'refresh-rejected');
+    });
+    it('going offline stops pending refresh timers', async () => {
+        const { service, connection } = await boot({ online: false, token: 'LIVE' });
+        service.setupTokenRefresh(minutes(30));
+        assert.ok(service.refreshTimeout);
+        await connection.emit('offline');
+        assert.equal(service.refreshTimeout, null);
+    });
+});
+
+describe('LoginComponent: login required messages', () => {
+    let LoginComponent;
+    before(async () => { ({ LoginComponent } = await loadClientModule('components/login.js')); });
+
+    // just enough DOM for showMessage / hideMessages
+    function fakeDocument() {
+        const elements = {};
+        for (const id of ['auth-success-message', 'auth-error-message']) {
+            const el = { textContent: '', hidden: true };
+            el.classList = { toggle: (name, force) => { el.hidden = force; } };
+            elements[id] = el;
+        }
+        globalThis.document = { getElementById: id => elements[id] };
+        return { error: elements['auth-error-message'], success: elements['auth-success-message'] };
+    }
+    const component = (authService, authEvents) => new LoginComponent({ authService, authEvents, connectionService: {} });
+
+    it('shows a message for each reason when auth:needs-login arrives', async () => {
+        const dom = fakeDocument();
+        const authEvents = new AuthEvents();
+        const login = component({}, authEvents);
+        login.setupAuthListeners();
+        for (const [reason, expected] of [
+            ['session-expired', /sessione è scaduta/],
+            ['refresh-expired', /sincronizzazione è scaduta/],
+            ['refresh-rejected', /non è più valida sul server/]
+        ]) {
+            dom.error.hidden = true;
+            authEvents.dispatch('auth:needs-login', { reason });
+            assert.equal(dom.error.hidden, false, reason);
+            assert.match(dom.error.textContent, expected, reason);
+        }
+    });
+    it('an unknown reason shows nothing', async () => {
+        const dom = fakeDocument();
+        const authEvents = new AuthEvents();
+        component({}, authEvents).setupAuthListeners();
+        authEvents.dispatch('auth:needs-login', { reason: 'whatever' });
+        assert.equal(dom.error.hidden, true);
+    });
+    it('a login requested during app startup (before the component existed) is shown by init()', async () => {
+        const dom = fakeDocument();
+        const login = component({ isAuthenticated: () => false, getLoginRequiredReason: () => 'refresh-rejected' }, new AuthEvents());
+        login.setupDOMreferences = () => {};
+        login.updateLoginVisibility = () => {};
+        login.init();
+        assert.equal(dom.error.hidden, false);
+        assert.match(dom.error.textContent, /non è più valida sul server/);
+    });
+    it('init() shows no message when the user is authenticated or no login is needed', async () => {
+        let dom = fakeDocument();
+        let login = component({ isAuthenticated: () => true, getLoginRequiredReason: () => 'session-expired' }, new AuthEvents());
+        login.setupDOMreferences = () => {}; login.updateLoginVisibility = () => {};
+        login.init();
+        assert.equal(dom.error.hidden, true);
+
+        dom = fakeDocument();
+        login = component({ isAuthenticated: () => false, getLoginRequiredReason: () => null }, new AuthEvents());
+        login.setupDOMreferences = () => {}; login.updateLoginVisibility = () => {};
+        login.init();
+        assert.equal(dom.error.hidden, true);
     });
 });
