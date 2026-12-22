@@ -9,7 +9,8 @@ const log = require('../utils/logger');
  */
 const deleteAccount = async (req, res) => {
     try {
-        const { username, password } = req.body;
+        const { username } = req.user;
+        const { password } = req.body;
 
         if (!username) {
             return errorResponse(res, 400, 'Nome utente non specificato.');

@@ -302,7 +302,8 @@ const resetPassword = async (req, res) => {
  */
 const changePassword = async (req, res) => {
     try {
-        const { username, currentPassword, newPassword } = req.body;
+        const { username } = req.user;
+        const { currentPassword, newPassword } = req.body;
 
         if (!currentPassword || !newPassword) {
             return errorResponse(res, 400, 'Password attuale e nuova password non specificate.');
