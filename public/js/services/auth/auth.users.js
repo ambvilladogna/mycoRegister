@@ -2,43 +2,30 @@
 // uses /js/services/auth/auth.service.js';
 
 const API_BASE_URL = '/api/user';
+var connectionService = null;
+var authService = null;
+
+const request = async (offlineMessage, path, { method = 'GET', body } = {}) => {
+    if (!connectionService.online()) throw new Error(offlineMessage);
+    const response = await authService.authFetch(`${API_BASE_URL}${path}`, {
+        method,
+        ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(`${response.status} - ${data.message || 'Unknown error'}`);
+    return data;
+};
 
 const authUsers = {
     init: async function (config) {
-        this.authService = config.authService;
-        this.connectionService = config.connectionService;
+        authService = config.authService;
+        connectionService = config.connectionService;
     },
 
     deleteAccount: async function (session, password) {
-        try {
-            // Only attempt to contact server if online
-            if (!this.connectionService.online()) {
-                throw new Error('Impossibile rimuovere un account mentre la connessione è offline.');
-            }
-            const { token } = await this.authService.validStoredToken();
-            if (!token) {
-                throw new Error('No valid token found.');
-            }
-            const response = await fetch(`${API_BASE_URL}/account`, {
-                method: 'DELETE',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    username: session.username,
-                    password: password
-                })
-            });
-            if (response.ok) {
-                return true;
-            }
-            const error = (await response.json()).message;
-            throw new Error(`${response.status} - ${error}`);
-        } catch (error) {
-            console.error('Error in deleteAccount:', error.message);
-            throw error;
-        }
+        await request('Impossibile rimuovere un account mentre la connessione è offline.',
+            '/account', { method: 'DELETE', body: { username: session.username, password } });
+        return true;
     }
 }
 

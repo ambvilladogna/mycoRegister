@@ -5,6 +5,17 @@ const API_BASE_URL = '/api/admin';
 var connectionService = null;
 var authService = null;
 
+const request = async (offlineMessage, path, { method = 'GET', body } = {}) => {
+    if (!connectionService.online()) throw new Error(offlineMessage);
+    const response = await authService.authFetch(`${API_BASE_URL}${path}`, {
+        method,
+        ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(`${response.status} - ${data.message || 'Unknown error'}`);
+    return data;
+};
+
 const adminService = {
     init: (config) => {
         authService = config.authService;
@@ -12,181 +23,40 @@ const adminService = {
     },
 
     addAllowedEmail: async (email, notes) => {
-        try {
-            // Only attempt to contact server if online
-            if (!connectionService.online()) {
-                throw new Error('Impossibile aggiungere email autorizzate mentre la connessione è offline.');
-            }
-            const { token } = await authService.validStoredToken();
-            if (!token) {
-                throw new Error('No valid token found.');
-            }
-            const response = await fetch(`${API_BASE_URL}/allowed`, {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    email, notes
-                })
-            });
-            if (response.ok) {
-                return true;
-            }
-            const error = (await response.json()).message || 'Unknown error';
-            throw new Error(`${response.status} - ${error}`);
-        } catch (error) {
-            console.error('Error in addAllowedEmail:', error.message);
-            throw error;
-        }
+        await request('Impossibile aggiungere email autorizzate mentre la connessione è offline.',
+            '/allowed', { method: 'POST', body: { email, notes } });
+        return true;
     },
 
     getAllowedEmails: async () => {
-        try {
-            // Only attempt to contact server if online
-            if (!connectionService.online()) {
-                throw new Error('Impossibile recuperare email autorizzate mentre la connessione è offline.');
-            }
-            const { token } = await authService.validStoredToken();
-            if (!token) {
-                throw new Error('No valid token found.');
-            }
-            const response = await fetch(`${API_BASE_URL}/allowed`, {
-                method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json'
-                }
-            });
-            if (response.ok) {
-                return await response.json();
-            }
-            const error = (await response.json()).message || 'Unknown error';
-            throw new Error(`${response.status} - ${error}`);
-        } catch (error) {
-            console.error('Error in getAllowedEmails:', error.message);
-            throw error;
-        }
+        let data = await request('Impossibile recuperare email autorizzate mentre la connessione è offline.',
+            '/allowed', { method: 'GET' });
+        return data;
     },
 
     removeAllowedEmail: async (email) => {
-        try {
-            // Only attempt to contact server if online
-            if (!connectionService.online()) {
-                throw new Error('Impossibile rimuovere email autorizzate mentre la connessione è offline.');
-            }
-            const { token } = await authService.validStoredToken();
-            if (!token) {
-                throw new Error('No valid token found.');
-            }
-            const response = await fetch(`${API_BASE_URL}/allowed/${encodeURIComponent(email)}`, {
-                method: 'DELETE',
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                }
-            });
-            if (response.ok) {
-                return true;
-            }
-            const error = (await response.json()).message || 'Unknown error';
-            throw new Error(`${response.status} - ${error}`);
-        } catch (error) {
-            console.error('Error in removeAllowedEmail:', error.message);
-            throw error;
-        }
+        await request('Impossibile rimuovere email autorizzate mentre la connessione è offline.',
+            `/allowed/${encodeURIComponent(email)}`, { method: 'DELETE' });
+        return true;
     },
 
     updateAllowedEmail: async (email, newEmail, notes) => {
-        try {
-            // Only attempt to contact server if online
-            if (!connectionService.online()) {
-                throw new Error('Impossibile aggiornare email autorizzate mentre la connessione è offline.');
-            }
-            const { token } = await authService.validStoredToken();
-            if (!token) {
-                throw new Error('No valid token found.');
-            }
-            const response = await fetch(`${API_BASE_URL}/allowed/${encodeURIComponent(email)}`, {
-                method: 'PATCH',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    newEmail,
-                    notes
-                })
-            });
-            if (response.ok) {
-                return true;
-            }
-            const error = (await response.json()).message || 'Unknown error';
-            throw new Error(`${response.status} - ${error}`);
-        } catch (error) {
-            console.error('Error in updateAllowedEmail:', error.message);
-            throw error;
-        }
+        await request('Impossibile aggiornare email autorizzate mentre la connessione è offline.',
+            `/allowed/${encodeURIComponent(email)}`, { method: 'PATCH', body: { newEmail, notes } });
+        return true;
     },
 
     setUserAdminStatus: async (email, isAdmin) => {
-        try {
-            // Only attempt to contact server if online
-            if (!connectionService.online()) {
-                throw new Error('Impossibile modificare il ruolo di un utente mentre la connessione è offline.');
-            }
-            const { token } = await authService.validStoredToken();
-            if (!token) {
-                throw new Error('No valid token found.');
-            }
-            const response = await fetch(`${API_BASE_URL}/users/${encodeURIComponent(email)}/admin-status`, {
-                method: 'PUT',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    isAdmin
-                })
-            });
-            if (response.ok) {
-                return true;
-            }
-            const error = (await response.json()).message || 'Unknown error';
-            throw new Error(`${response.status} - ${error}`);
-        } catch (error) {
-            console.error('Error in setUserAdminStatus:', error.message);
-            throw error;
-        }
+        await request('Impossibile modificare il ruolo di un utente mentre la connessione è offline.',
+            `/users/${encodeURIComponent(email)}/admin-status`, { method: 'PUT', body: { isAdmin } });
+        return true;
     },
 
     getAdminUsers: async () => {
-        try {
-            // Only attempt to contact server if online
-            if (!connectionService.online()) {
-                throw new Error('Impossibile recuperare la lista degli admin mentre la connessione è offline.');
-            }
-            const { token } = await authService.validStoredToken();
-            if (!token) {
-                throw new Error('No valid token found.');
-            }
-            const response = await fetch(`${API_BASE_URL}/users/admins`, {
-                method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Content-Type': 'application/json'
-                }
-            });
-            if (response.ok) {
-                return await response.json();
-            }
-            const error = (await response.json()).message || 'Unknown error';
-            throw new Error(`${response.status} - ${error}`);
-        } catch (error) {
-            console.error('Error in getAdminUsers:', error.message);
-            throw error;
-        }
-    }
+        let data = await request('Impossibile recuperare la lista degli admin mentre la connessione è offline.',
+            '/users/admins', { method: 'GET' });
+        return data;
+    },
 }
 
 export {

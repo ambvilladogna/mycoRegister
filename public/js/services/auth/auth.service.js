@@ -79,15 +79,8 @@ class AuthService {
         this._accessTokenExpiresAt = expiresAt;
     }
 
-    // Name kept for existing callers (admin.service, auth.users): the token is now in memory
-    async validStoredToken() {
-        if (!this._accessToken || !this._accessTokenExpiresAt || new Date(this._accessTokenExpiresAt) <= new Date()) {
-            return {};
-        }
-        return {
-            token: this._accessToken,
-            expiresAt: this._accessTokenExpiresAt
-        };
+    _hasValidAccessToken() {
+        return !!this._accessToken && new Date(this._accessTokenExpiresAt) > new Date();
     }
 
     async safeFallbackToOffline(context = 'unknown', error = null) {
@@ -601,14 +594,13 @@ class AuthService {
             console.log('SyncOfflineAuth: working offline, nothing to sync');
             return true;
         }
-        const { token, expiresAt } = await this.validStoredToken();
-        if (token) {
+        if (this._hasValidAccessToken()) {
             console.log('SyncOfflineAuth: found token, user is authenticated');
             this.emitAuthenticated();
             if (!this.syncOnline) {
                 this.emitSyncOnline();
             }
-            this.setupTokenRefresh(expiresAt);
+            this.setupTokenRefresh(this._accessTokenExpiresAt);
             return true;
         }
         // No valid token, check if we can refresh
