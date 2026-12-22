@@ -350,7 +350,6 @@ class FungiTableComponent {
   }
 
   async loadFungiSamples(searchTerm = '', sortBy, sortDirection) {
-    console.count('loadFungiSamples called');
     // count the load sequence to avoid race conditions with async calls
     const seq = ++this.loadSeq;
     this.setLoading(true);
