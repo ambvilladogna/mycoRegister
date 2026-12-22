@@ -1,3 +1,5 @@
+const log = require('../utils/logger');
+
 /**
  * Global error handling middleware
  * @param {Error} err - Error object
@@ -7,7 +9,7 @@
  */
 const errorMiddleware = (err, req, res, next) => {
     // Log error for debugging
-    console.error(err.stack);
+    log.error(err.stack);
 
     // Default error status and message
     const status = err.status || 500;

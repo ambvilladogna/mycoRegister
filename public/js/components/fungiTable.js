@@ -52,6 +52,8 @@ class FilterPreferences extends UserPreferences {
 
 class FungiTableComponent {
   constructor(config) {
+    this.authEvents = config.authEvents;
+    this.authService = config.authService;
     this.dbService = config.dbService;
     this.fungiService = config.fungiService;
     this.fungiSampleModel = config.fungiSampleModel;
@@ -85,6 +87,7 @@ class FungiTableComponent {
     this.selectedSampleId = null;
     this.isLoading = true;
     // DB 
+    this.dbReady = true;
     this.isSyncing = false;
     this.pendingChanges = false;
     this.debounceTimer = null;
@@ -105,9 +108,6 @@ class FungiTableComponent {
     } else {
       this.clearSearch.classList.add('hidden');
     }
-
-    // Initialize
-    // this.init();
   }
 
   isShowingSamples() {
@@ -178,10 +178,12 @@ class FungiTableComponent {
     this.setupSyncStateListener();
     this.setupDbChangeListener();
     // Load initial data
+    // cover the case when the user is already authenticated on page load
     if (isAuthenticated) {
       const searchTerm = this.searchInput.value.trim();
       await this.loadFungiSamples(searchTerm, this.sortField, this.sortDirection);
     }
+    this.setupAuthStateListener();
     await this.fungiSampleForm.init();
   }
 
@@ -294,24 +296,17 @@ class FungiTableComponent {
     }
   }
 
-  /*
-  async handleSyncDataChange(event) {
-    const { info } = event.detail;
-
-    // Check if the changes include fungi samples
-    if (info && info.direction) {
-      const changesIncludeFungiSamples = info.change && info.change.docs &&
-        info.change.docs.some(doc => doc.type === 'fungiSample');
-
-      // Reload data if fungi samples were changed
-      if (changesIncludeFungiSamples) {
+  setupAuthStateListener() {
+    // Listen for user authentication
+    this.authEvents.on(this.authEvents.eventTypes.AUTHENTICATED, async () => {
+      // check for db not syncing and sync state paused at least once (dbReady) before loading data
+      // cover the first app login
+      if (this.dbReady && !this.isSyncing) {
         const searchTerm = this.searchInput.value.trim();
         await this.loadFungiSamples(searchTerm, this.sortField, this.sortDirection);
-
       }
-    }
+    });
   }
-  */
 
   setupSyncStateListener() {
     // Listen for sync state changes
@@ -323,6 +318,9 @@ class FungiTableComponent {
       if (was && !this.isSyncing && this.pendingChanges) {
         this.pendingChanges = false;
         this.handleDatabaseChanges();
+      }
+      if (newState === 'paused') {
+        this.dbReady = true;
       }
     });
   }
@@ -364,6 +362,7 @@ class FungiTableComponent {
   }
 
   async loadFungiSamples(searchTerm = '', sortBy, sortDirection) {
+    console.count('loadFungiSamples called');
     // count the load sequence to avoid race conditions with async calls
     const seq = ++this.loadSeq;
     this.setLoading(true);

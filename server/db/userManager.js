@@ -1,5 +1,6 @@
 // userManager.js - User document management module
 const bcrypt = require('bcryptjs');
+const log = require('../utils/logger');
 
 /**
  * Creates a UserManager instance for handling user documents
@@ -104,7 +105,7 @@ const createUserManager = (db) => {
         }
         return null;
       } catch (error) {
-        console.error('Error fetching user by email:', error);
+        log.error(`Error fetching user by email: ${error.message}`);
         return null;
       }
     },
@@ -131,7 +132,7 @@ const createUserManager = (db) => {
         }
         return null;
       } catch (error) {
-        console.error('Error fetching user by username:', error);
+        log.error(`Error fetching user by username: ${error.message}`);
         return null;
       }
     },
@@ -159,7 +160,7 @@ const createUserManager = (db) => {
 
         return null;
       } catch (error) {
-        console.error('Error authenticating user:', error);
+        log.error(`Error authenticating user: ${error.message}`);
         return null;
       }
     },
@@ -198,7 +199,7 @@ const createUserManager = (db) => {
         const { passwordHash, ...userWithoutPassword } = updatedUser;
         return userWithoutPassword;
       } catch (error) {
-        console.error('Error updating user:', error);
+        log.error(`Error updating user: ${error.message}`);
         return null;
       }
     },
@@ -218,7 +219,7 @@ const createUserManager = (db) => {
         await db.db.destroy(id, user._rev);
         return true;
       } catch (error) {
-        console.error('Error deleting user:', error);
+        log.error(`Error deleting user: ${error.message}`);
         return false;
       }
     },
@@ -245,7 +246,7 @@ const createUserManager = (db) => {
           return userWithoutPassword;
         });
       } catch (error) {
-        console.error('Error listing users:', error);
+        log.error(`Error listing users: ${error.message}`);
         return [];
       }
     },
@@ -269,7 +270,7 @@ const createUserManager = (db) => {
         await db.db.insert(user);
         return tokenData;
       } catch (error) {
-        console.error('Error setting verification token:', error);
+        log.error(`Error setting verification token: ${error.message}`);
         return null;
       }
     },
@@ -290,7 +291,7 @@ const createUserManager = (db) => {
 
         return user.verificationToken;
       } catch (error) {
-        console.error('Error getting verification token:', error);
+        log.error(`Error getting verification token: ${error.message}`);
         return null;
       }
     },
@@ -314,7 +315,7 @@ const createUserManager = (db) => {
         await db.db.insert(user);
         return true;
       } catch (error) {
-        console.error('Error clearing verification token:', error);
+        log.error(`Error clearing verification token: ${error.message}`);
         return false;
       }
     },
@@ -338,7 +339,7 @@ const createUserManager = (db) => {
         await db.db.insert(user);
         return tokenData;
       } catch (error) {
-        console.error('Error setting password reset token:', error);
+        log.error(`Error setting password reset token: ${error.message}`);
         return null;
       }
     },
@@ -361,7 +362,7 @@ const createUserManager = (db) => {
 
         return user.passwordResetToken;
       } catch (error) {
-        console.error('Error getting password reset token:', error);
+        log.error(`Error getting password reset token: ${error.message}`);
         return null;
       }
     },
@@ -384,7 +385,7 @@ const createUserManager = (db) => {
         await db.db.insert(user);
         return true;
       } catch (error) {
-        console.error('Error marking password reset token as used:', error);
+        log.error(`Error marking password reset token as used: ${error.message}`);
         return false;
       }
     },
@@ -418,7 +419,7 @@ const createUserManager = (db) => {
 
         return null;
       } catch (error) {
-        console.error('Error finding user by verification token:', error);
+        log.error(`Error finding user by verification token: ${error.message}`);
         return null;
       }
     },
@@ -453,7 +454,7 @@ const createUserManager = (db) => {
 
         return null;
       } catch (error) {
-        console.error('Error finding user by password reset token:', error);
+        log.error(`Error finding user by password reset token: ${error.message}`);
         return null;
       }
     }

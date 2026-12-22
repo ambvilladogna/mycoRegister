@@ -6,6 +6,7 @@ const { formatCookieValue } = require('../db/sessionStore');
 const bcrypt = require('bcryptjs');
 const { userDb } = require('../db/userDb'); // Import the user database interface
 require('dotenv').config();
+const log = require('../utils/logger');
 
 // CouchDB username for token generation
 const COUCHDB_USERNAME = process.env.COUCHDB_USERNAME;
@@ -225,7 +226,7 @@ const registerUser = async (username, email, password) => {
             html: generateVerificationEmailHTML(username, verificationUrl)
         });
     } catch (error) {
-        console.error('Error sending verification email:', error);
+        log.error(`Error sending verification email: ${error.message}`);
         // Continue with user creation even if email fails
         // This is a common approach to avoid blocking registration 
         // due to temporary email service issues.
@@ -316,7 +317,7 @@ const resendVerificationEmail = async (email) => {
             html: generateVerificationEmailHTML(user.username, verificationUrl)
         });
     } catch (error) {
-        console.error('Error sending verification email:', error);
+        log.error(`Error sending verification email: ${error.message}`);
         throw new Error('Errore nel tentativo di invio email di verifica.');
     }
     return true;
@@ -366,7 +367,7 @@ const sendPasswordResetEmail = async (email) => {
             html: generatePasswordResetEmailHTML(user.username, resetUrl)
         });
     } catch (error) {
-        console.error('Error sending password reset email:', error);
+        log.error(`Error sending password reset email: ${error.message}`);
         // Don't expose error details - still return true for security
     }
 

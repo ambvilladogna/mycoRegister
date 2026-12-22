@@ -1,4 +1,5 @@
 // allowedEmailManager.js - Allowed email management module
+const log = require('../utils/logger');
 
 /**
  * Creates an AllowedEmailManager instance for handling allowed email documents
@@ -114,7 +115,7 @@ const createAllowedEmailManager = (db) => {
         await db.db.insert(updatedDoc);
         return updatedDoc;
       } catch (error) {
-        console.error('Error updating allowed email notes:', error);
+        log.error(`Error updating allowed email notes: ${error.message}`);
         return null;
       }
     },
@@ -132,7 +133,7 @@ const createAllowedEmailManager = (db) => {
         await db.db.destroy(doc._id, doc._rev);
         return true;
       } catch (error) {
-        console.error('Error removing allowed email:', error);
+        log.error(`Error removing allowed email: ${error.message}`);
         return false;
       }
     },
@@ -155,7 +156,7 @@ const createAllowedEmailManager = (db) => {
 
         return result.docs;
       } catch (error) {
-        console.error('Error listing allowed emails:', error);
+        log.error(`Error listing allowed emails: ${error.message}`);
         return [];
       }
     }

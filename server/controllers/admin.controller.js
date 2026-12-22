@@ -1,5 +1,6 @@
 const adminService = require('../services/admin.service');
 const { successResponse, errorResponse } = require('../utils/response.utils');
+const log = require('../utils/logger');
 
 /**
  * Controller for adding email to allowed list
@@ -21,6 +22,7 @@ const addAllowedEmail = async (req, res) => {
         if (error.message === 'Email autorizzata già presente.') {
             return errorResponse(res, 400, error.message);
         }
+        log.error(error.message);
         return errorResponse(res, 500, error.message);
     }
 };
@@ -39,6 +41,7 @@ const getAllowedEmails = async (req, res) => {
 
         return successResponse(res, 200, 'Email autorizzate caricate.', allowedEmails);
     } catch (error) {
+        log.error(error.message);
         return errorResponse(res, 500, error.message);
     }
 };
@@ -63,6 +66,7 @@ const removeAllowedEmail = async (req, res) => {
         if (error.message === 'Email autorizzara non trovata.') {
             return errorResponse(res, 404, error.message);
         }
+        log.error(error.message);
         return errorResponse(res, 500, error.message);
     }
 };
@@ -92,6 +96,7 @@ const updateAllowedEmail = async (req, res) => {
         if (error.message === 'Email autorizzara non trovata.') {
             return errorResponse(res, 404, error.message);
         }
+        log.error(error.message);
         return errorResponse(res, 500, error.message);
     }
 };
@@ -124,8 +129,9 @@ const setUserAdminStatus = async (req, res) => {
         );
     } catch (error) {
         if (error.message === 'User not found') {
-            return errorResponse(res, 404, error.message);
+            return errorResponse(res, 404, "Utente non trovato.");
         }
+        log.error(error.message);
         return errorResponse(res, 500, error.message);
     }
 };
@@ -144,6 +150,7 @@ const getAdminUsers = async (req, res) => {
 
         return successResponse(res, 200, 'Admin caricati.', adminUsers);
     } catch (error) {
+        log.error(error.message);
         return errorResponse(res, 500, error.message);
     }
 };

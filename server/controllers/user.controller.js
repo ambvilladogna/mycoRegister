@@ -1,5 +1,6 @@
 const userService = require('../services/user.service');
 const { successResponse, errorResponse } = require('../utils/response.utils');
+const log = require('../utils/logger');
 
 /**
  * Controller for deleting user's own account
@@ -25,6 +26,7 @@ const deleteAccount = async (req, res) => {
         if (error.message === 'Password non valida.') {
             return errorResponse(res, 400, error.message);
         }
+        log.error(error.message);
         return errorResponse(res, 500, error.message);
     }
 };

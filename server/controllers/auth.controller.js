@@ -60,6 +60,7 @@ const login = async (req, res) => {
         if (error instanceof AuthError) {
             return errorResponse(res, error.status, error.message);
         }
+        log.error(error.message);
         return errorResponse(res, 500, error.message);
     }
 };
@@ -88,6 +89,7 @@ const refreshToken = async (req, res) => {
             clearRefreshCookie(res);
             return errorResponse(res, error.status, error.message);
         }
+        log.error(error.message);
         return errorResponse(res, 500, error.message);
     }
 };
@@ -106,6 +108,7 @@ const logout = async (req, res) => {
         clearRefreshCookie(res);
         return successResponse(res, 200, 'Scollegato.');
     } catch (error) {
+        log.error(error.message);
         return errorResponse(res, 500, error.message);
     }
 };
@@ -123,6 +126,7 @@ const getCurrentUser = async (req, res) => {
 
         return successResponse(res, 200, 'Profilo utente caricato.', userId);
     } catch (error) {
+        log.error(error.message);
         return errorResponse(res, 500, error.message);
     }
 };
@@ -153,6 +157,7 @@ const register = async (req, res) => {
             error.message === 'Email già esistente.') {
             return errorResponse(res, 400, error.message);
         }
+        log.error(error.message);
         return errorResponse(res, 500, error.message);
     }
 };
@@ -187,6 +192,7 @@ const verifyEmail = async (req, res) => {
             // sendig the HTML directly as response to a link click
             return res.status(400).send(generateEmalVerificationErrorHTML());
         }
+        log.error(error.message);
         return errorResponse(res, 500, error.message);
     }
 };
@@ -211,6 +217,7 @@ const resendVerification = async (req, res) => {
         if (error.message === 'Nome utente non trovato.' || error.message === 'Email già verificata.') {
             return errorResponse(res, 400, error.message);
         }
+        log.error(error.message);
         return errorResponse(res, 500, error.message);
     }
 };
@@ -258,7 +265,7 @@ const resetPasswordForm = async (req, res) => {
 
         return res.send(generateResetPasswordFormHTML(token));
     } catch (error) {
-        console.error('resetPasswordForm failed:', error);
+        log.error(`resetPasswordForm failed: ${error.message}`);
         return res.status(500).send(generateResetPasswordErrorHTML());
     }
 };
@@ -283,7 +290,7 @@ const resetPassword = async (req, res) => {
         if (error.message === 'Reset token non valido o scaduto.') {
             return errorResponse(res, 400, error.message);
         }
-        console.error('resetPassword failed:', error);
+        log.error(`resetPassword failed: ${error.message}`);
         return errorResponse(res, 500, 'Errore durante il reset della password.');
     }
 };
@@ -305,10 +312,10 @@ const changePassword = async (req, res) => {
 
         return successResponse(res, 200, 'Password modificata.');
     } catch (error) {
-        log.error(error.message);
         if (error.message === 'Password attuale non valida.') {
             return errorResponse(res, 400, error.message);
         }
+        log.error(error.message);
         return errorResponse(res, 500, error.message);
     }
 };

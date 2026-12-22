@@ -42,7 +42,7 @@ async function initializeApp() {
         console.log('FungiService instance created');
         const fungiSampleForm = await new FungiSampleForm({ fungiService, fungiSampleModel });
         console.log('FungiSampleForm component created');
-        const fungiTableComponent = await new FungiTableComponent({ dbService, fungiService, fungiSampleModel, fungiSampleForm });
+        const fungiTableComponent = await new FungiTableComponent({ authEvents, authService, dbService, fungiService, fungiSampleModel, fungiSampleForm });
         await fungiTableComponent.init(authService.isAuthenticated());
         console.log('FungiTable component created');
         await dbService.start();
