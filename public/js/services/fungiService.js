@@ -225,10 +225,7 @@ class FungiService {
       const selector = { $and: searchConditions };
 
       // Query database with date/type conditions only
-      const result = await this.dbCrud.find({
-        selector,
-        sort: sort
-      });
+      const result = await this.dbCrud.find({ selector });
 
       if (result.warning) console.warn('Search warnings:', result.warning);
 
@@ -256,6 +253,17 @@ class FungiService {
           });
         });
       }
+
+      // sort in memory
+      const keys = sampleType === 'census' ? ['taxonGenus', 'taxonSpecies'] : [sortBy];
+      const dir = sortOrder === 'asc' ? 1 : -1;
+      filteredDocs.sort((a, b) => {
+        for (const k of keys) {
+          const x = String(a[k] ?? ''), y = String(b[k] ?? '');
+          if (x !== y) return x < y ? -dir : dir;
+        }
+        return 0;
+      });
 
       // Apply pagination
       const hasMore = filteredDocs.length > this.limit;
@@ -384,7 +392,6 @@ class FungiService {
             $lt: val + '\ufff0'
           }
         },
-        sort: [{ type: 'asc' }, { taxonGenus: 'asc' }],
         fields: ['taxonGenus']
       });
       if (result.warning) console.warn('Search warnings:', result.warning);
@@ -400,12 +407,11 @@ class FungiService {
               $lt: val + '\ufff0'
             }
           },
-          sort: [{ type: 'asc' }, { taxonGenus: 'asc' }],
           fields: ['taxonGenus']
         });
         if (result.warning) console.warn('Search warnings:', result.warning);
       }
-      return [...new Set(result.docs.map(sample => sample.taxonGenus).filter(Boolean))];
+      return [...new Set(result.docs.map(sample => sample.taxonGenus).filter(Boolean))].sort();
     } catch (error) {
       console.error('Error fetching genus:', error);
       throw error;
@@ -426,7 +432,6 @@ class FungiService {
             $lt: val + '\ufff0'
           }
         },
-        sort: [{ type: 'asc' }, { taxonGenus: 'asc' }, { taxonSpecies: 'asc' }],
         fields: ['taxonSpecies']
       });
       if (result.warning) console.warn('Search warnings:', result.warning);
@@ -443,13 +448,12 @@ class FungiService {
               $lt: val + '\ufff0'
             }
           },
-          sort: [{ type: 'asc' }, { taxonGenus: 'asc' }, { taxonSpecies: 'asc' }],
           fields: ['taxonSpecies']
         });
         if (result.warning) console.warn('Search warnings:', result.warning);
       }
 
-      return [...new Set(result.docs.map(sample => sample.taxonSpecies).filter(Boolean))];
+      return [...new Set(result.docs.map(sample => sample.taxonSpecies).filter(Boolean))].sort();
     } catch (error) {
       console.error('Error fetching species:', error);
       throw error;

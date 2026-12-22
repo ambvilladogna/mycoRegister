@@ -87,7 +87,6 @@ class FungiTableComponent {
     this.selectedSampleId = null;
     this.isLoading = true;
     // DB 
-    this.dbReady = true;
     this.isSyncing = false;
     this.pendingChanges = false;
     this.debounceTimer = null;
@@ -177,13 +176,12 @@ class FungiTableComponent {
     // Set up sync & db listeners
     this.setupSyncStateListener();
     this.setupDbChangeListener();
+    this.setupLoginListener();
     // Load initial data
-    // cover the case when the user is already authenticated on page load
     if (isAuthenticated) {
       const searchTerm = this.searchInput.value.trim();
       await this.loadFungiSamples(searchTerm, this.sortField, this.sortDirection);
     }
-    this.setupAuthStateListener();
     await this.fungiSampleForm.init();
   }
 
@@ -296,16 +294,9 @@ class FungiTableComponent {
     }
   }
 
-  setupAuthStateListener() {
-    // Listen for user authentication
-    this.authEvents.on(this.authEvents.eventTypes.AUTHENTICATED, async () => {
-      // check for db not syncing and sync state paused at least once (dbReady) before loading data
-      // cover the first app login
-      if (this.dbReady && !this.isSyncing) {
-        const searchTerm = this.searchInput.value.trim();
-        await this.loadFungiSamples(searchTerm, this.sortField, this.sortDirection);
-      }
-    });
+  setupLoginListener() {
+    this.authEvents.on(this.authEvents.eventTypes.LOGIN_SUCCESS,
+      () => this.handleDatabaseChanges());
   }
 
   setupSyncStateListener() {
@@ -318,9 +309,6 @@ class FungiTableComponent {
       if (was && !this.isSyncing && this.pendingChanges) {
         this.pendingChanges = false;
         this.handleDatabaseChanges();
-      }
-      if (newState === 'paused') {
-        this.dbReady = true;
       }
     });
   }
