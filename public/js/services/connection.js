@@ -8,11 +8,15 @@
  * Until the first probe is answered the state is optimistic (navigator.onLine), and
  * a successful first probe emits no event: read online() for the current state.
  * 'online' and 'offline' are emitted on transitions only.
+ *
+ * Once the server has answered, a single failed probe is not enough to go offline: it is
+ * confirmed by a second one (weak mobile coverage).
  */
 class OnlineService {
   constructor(options = {}) {
     this.healthEndpoint = options.healthEndpoint || '/api/health';
-    this.checkTimeout = options.checkTimeout || 3000;
+    this.checkTimeout = options.checkTimeout || 8000;
+    this.confirmDelay = options.confirmDelay || 5000; // before confirming a first failure
     this.pollingInterval = options.pollingInterval || 60000; // next probe after a success
     this.initialRetryInterval = options.initialRetryInterval || 30000; // after a failure, doubling...
     this.maxRetryInterval = options.maxRetryInterval || 300000; // ...up to this
@@ -22,11 +26,17 @@ class OnlineService {
     this._probeId = 0; // only the answer to the latest probe counts
     this._failures = 0;
     this._timer = null;
+    this._answered = false; // the latest probe succeeded
 
     window.addEventListener('online', () => this.checkConnection());
     window.addEventListener('offline', () => {
       this._probeId++; // a probe still in flight is stale
+      this._answered = false;
       this._failed();
+    });
+    // back in the foreground: do not sit out a long backoff
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.checkConnection();
     });
 
     this.checkConnection();
@@ -46,7 +56,10 @@ class OnlineService {
     const probeId = ++this._probeId;
     const reachable = await this._probe();
     if (probeId !== this._probeId) return;
+    const firstFailure = !reachable && this._answered && navigator.onLine !== false;
+    this._answered = reachable;
     if (reachable) this._succeeded();
+    else if (firstFailure) this._schedule(this.confirmDelay);
     else this._failed();
   }
 

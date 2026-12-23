@@ -76,4 +76,30 @@ describe('OnlineService', () => {
         assert.equal(service.online(), false);
         assert.deepEqual(events, ['offline']);
     });
+    it('after a success, one failed probe is confirmed before going offline', async () => {
+        const { service, events } = start();
+        await answer();
+        await advance(60000);
+        await answer(false);
+        assert.equal(service.online(), true);
+        await advance(5000);
+        await answer(true);
+        assert.deepEqual(events, []);
+
+        await advance(60000);
+        await answer(false);
+        await advance(5000);
+        await answer(false);
+        assert.deepEqual(events, ['offline']);
+    });
+    it('probes at once when the app returns to the foreground', async () => {
+        start();
+        await answer(false);
+        document.visibilityState = 'hidden';
+        listeners.visibilitychange();
+        assert.equal(probes.length, 0);
+        document.visibilityState = 'visible';
+        listeners.visibilitychange();
+        assert.equal(probes.length, 1);
+    });
 });
