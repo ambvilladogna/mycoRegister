@@ -39,7 +39,7 @@ document.getElementById('resetForm').addEventListener('submit', async (e) => {
       messageDiv.textContent = 'Reset password completato. Ora puoi utilizzare la nuova password.';
       document.getElementById('resetForm').classList.add('hidden');
     } else {
-      messageDiv.textContent = result.error || 'Qualcosa è andato storto.';
+      messageDiv.textContent = result.message || 'Qualcosa è andato storto.';
     }
   } catch (error) {
     messageDiv.textContent = 'Errore di connessione.';

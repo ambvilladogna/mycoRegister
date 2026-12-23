@@ -655,13 +655,17 @@ class AuthService {
             // Only attempt to contact server if online
             if (this.connectionService.online()) {
                 // Call logout API to invalidate the token on server
-                await fetch(`${this.API_BASE_URL}/forgot-password`, {
+                const response = await fetch(`${this.API_BASE_URL}/forgot-password`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify({ email: email })
                 });
+                if (response.status === 429) {
+                    this.authEvents.dispatch('auth:password-reset-failed', { error: 'Troppi tentativi. Riprova tra qualche minuto.' });
+                    return false;
+                }
                 this.authEvents.dispatch('auth:password-reset-success', { message: 'Richiesta reset password accettata. Controlla la tua posta.' });
                 return true;
             } else {

@@ -203,23 +203,17 @@ const verifyEmail = async (req, res) => {
  * @param {Object} res - Express response object
  */
 const resendVerification = async (req, res) => {
-    try {
-        const { email } = req.body;
+    const { email } = req.body;
 
-        if (!email) {
-            return errorResponse(res, 400, 'Email non specificata.');
-        }
-
-        await authService.resendVerificationEmail(email);
-
-        return successResponse(res, 200, 'Email di verifica inviata.');
-    } catch (error) {
-        if (error.message === 'Nome utente non trovato.' || error.message === 'Email già verificata.') {
-            return errorResponse(res, 400, error.message);
-        }
-        log.error(error.message);
-        return errorResponse(res, 500, error.message);
+    if (!email) {
+        return errorResponse(res, 400, 'Email non specificata.');
     }
+
+    // not awaited: neither the answer nor its timing may reveal whether the account exists
+    authService.resendVerificationEmail(email)
+        .catch(error => log.error(`resendVerification failed: ${error.message}`));
+
+    return successResponse(res, 200, "Se l'account esiste ed è da verificare, riceverai un'email.");
 };
 
 /**
@@ -228,21 +222,17 @@ const resendVerification = async (req, res) => {
  * @param {Object} res - Express response object
  */
 const forgotPassword = async (req, res) => {
-    try {
-        const { email } = req.body;
+    const { email } = req.body;
 
-        if (!email) {
-            return errorResponse(res, 400, 'Email non specificata.');
-        }
-
-        await authService.sendPasswordResetEmail(email);
-
-        // Always return success even if email doesn't exist (for security)
-        return successResponse(res, 200, 'Email di conferma password reset inviata.');
-    } catch (error) {
-        // Don't expose specific errors to prevent email enumeration
-        return successResponse(res, 200, 'Email di conferma password reset inviata.');
+    if (!email) {
+        return errorResponse(res, 400, 'Email non specificata.');
     }
+
+    // not awaited: neither the answer nor its timing may reveal whether the account exists
+    authService.sendPasswordResetEmail(email)
+        .catch(error => log.error(`forgotPassword failed: ${error.message}`));
+
+    return successResponse(res, 200, 'Email di conferma password reset inviata.');
 };
 
 /**

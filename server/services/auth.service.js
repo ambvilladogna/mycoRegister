@@ -295,12 +295,9 @@ const resendVerificationEmail = async (email) => {
     // Get user by email
     const user = await userManager.getUserByEmail(email);
 
-    if (!user) {
-        throw new Error('Utente non trovato.');
-    }
-
-    if (user.isVerified) {
-        throw new Error('Email già verificata.');
+    // unknown or already verified: do nothing, the caller answers the same in every case
+    if (!user || user.isVerified) {
+        return true;
     }
 
     // Generate new verification token
@@ -461,7 +458,10 @@ const changePassword = async (username, currentPassword, newPassword) => {
     }
 
     // Update password
-    await userManager.updateUser(userDoc.email, { password: newPassword });
+    const updated = await userManager.updateUser(userDoc.email, { password: newPassword });
+    if (!updated) {
+        throw new Error('Errore durante la modifica della password.');
+    }
 
     // Optionally revoke all other sessions
     // await sessionStore.revokeAllForUser(user.userId);

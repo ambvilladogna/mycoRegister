@@ -1,6 +1,9 @@
 const express = require('express');
 const { authController } = require('../controllers');
 const { authMiddleware, adminMiddleware, requireSameOriginJson } = require('../middleware');
+const {
+    loginLimiter, registerLimiter, forgotPasswordLimiter, resendVerificationLimiter, resetPasswordLimiter
+} = require('../middleware/rateLimit.middleware');
 
 const router = express.Router();
 
@@ -9,7 +12,7 @@ const router = express.Router();
  * @desc Login a user and get token
  * @access Public
  */
-router.post('/login', authController.login);
+router.post('/login', loginLimiter, authController.login);
 
 /**
  * @route POST /api/auth/refresh-token
@@ -37,7 +40,7 @@ router.get('/me', authMiddleware, authController.getCurrentUser);
  * @desc Register a new user (checking against allowedEmail schema)
  * @access Public
  */
-router.post('/register', authController.register);
+router.post('/register', registerLimiter, authController.register);
 
 /**
  * @route GET /api/auth/verify-email
@@ -51,14 +54,14 @@ router.get('/verify-email', authController.verifyEmail);
  * @desc Resend email verification token
  * @access Public
  */
-router.post('/resend-verification', authController.resendVerification);
+router.post('/resend-verification', resendVerificationLimiter, authController.resendVerification);
 
 /**
  * @route POST /api/auth/forgot-password
  * @desc Initiate password reset flow
  * @access Public
  */
-router.post('/forgot-password', authController.forgotPassword);
+router.post('/forgot-password', forgotPasswordLimiter, authController.forgotPassword);
 
 /**
  * @route GET /api/auth/reset-password
@@ -72,7 +75,7 @@ router.get('/reset-password', authController.resetPasswordForm);
  * @desc Reset password using token
  * @access Public
  */
-router.post('/reset-password', authController.resetPassword);
+router.post('/reset-password', resetPasswordLimiter, authController.resetPassword);
 
 /**
  * @route PUT /api/auth/change-password
