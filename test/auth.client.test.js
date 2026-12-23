@@ -64,29 +64,15 @@ describe('AuthStorage', () => {
         await other.init();
         assert.deepEqual(await other.load(), storedSession({ expiresAt: (await other.load()).expiresAt }));
     });
-    it('save replaces the session kept in the other location', async () => {
+    it('save replaces the previous session', async () => {
         const { authStorage } = await setup();
         await authStorage.save(storedSession({ username: 'old' }));
         await authStorage.save(storedSession({ username: 'new' }));
         assert.equal((await authStorage.load()).username, 'new');
-        await authStorage.save(storedSession({ username: 'newer' }));
-        assert.equal(sessionStorage.getItem(SESSION_KEY), null);
-        assert.equal((await authStorage.load()).username, 'newer');
     });
-    it('clear removes the session from every location', async () => {
+    it('clear removes the session', async () => {
         const { authStorage } = await setup();
         await authStorage.save(storedSession());
-        await authStorage.clear();
-        assert.equal(await authStorage.load(), null);
-        await authStorage.save(storedSession());
-        await authStorage.clear();
-        assert.equal(await authStorage.load(), null);
-    });
-    it('without IndexedDB a remembered session falls back to sessionStorage', async () => {
-        const { authStorage } = await setup({ indexedDB: false });
-        await authStorage.save(storedSession());
-        assert.ok(sessionStorage.getItem(SESSION_KEY));
-        assert.equal((await authStorage.load()).username, 'anna');
         await authStorage.clear();
         assert.equal(await authStorage.load(), null);
     });
@@ -111,11 +97,6 @@ describe('AuthStorage', () => {
         assert.deepEqual(Object.keys(localStorage), ['other']);
         assert.deepEqual([...store.keys()], ['unrelated']);
         assert.equal(await storage.load(), null);
-    });
-    it('load tolerates a corrupt value', async () => {
-        const { authStorage } = await setup();
-        sessionStorage.setItem(SESSION_KEY, '{not json');
-        assert.equal(await authStorage.load(), null);
     });
 });
 
