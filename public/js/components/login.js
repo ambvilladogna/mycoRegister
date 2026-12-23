@@ -2,7 +2,6 @@
 
 // uses /js/services/auth/auth.service.js';
 // uses /js/services/auth/auth.events.js';
-// uses /js/services/auth/auth.registration.js';
 
 // Why a new login is needed (detail.reason of auth:needs-login)
 const LOGIN_REQUIRED_MESSAGES = {
@@ -282,9 +281,7 @@ class LoginComponent {
     //   return;
     // }
 
-    const { AuthRegistration } = await import("../services/auth/auth.registration.js");
-    const authRegistration = new AuthRegistration({ connectionService: this.connectionService, authEvents: this.authEvents });
-    await authRegistration.handleRegistration(name, email, password);
+    await this.authService.handleRegistration(name, email, password);
     // success and error handling is done via this.authEvents
   }
 }

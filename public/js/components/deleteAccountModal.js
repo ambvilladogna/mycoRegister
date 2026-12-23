@@ -52,9 +52,7 @@ const deleteAccountModal = {
             }
 
             try {
-              const { authUsers } = await import('../services/auth/auth.users.js');
-              await authUsers.init({ authService, connectionService });
-              const success = await authUsers.deleteAccount(session, password);
+              const success = await authService.deleteAccount(session.username, password);
               if (success) {
                 messageDiv.className = 'modal-success';
                 messageDiv.textContent = 'Account rimosso.';

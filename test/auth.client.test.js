@@ -692,12 +692,22 @@ describe('AuthService: password reset failures', () => {
     }
 });
 
-describe('AuthRegistration: failures', () => {
-    it('a network error returns false with an Italian message', async () => {
-        const { AuthRegistration } = await loadClientModule('services/auth/auth.registration.js');
-        const { authEvents, connection, log } = await setup({ handler: () => { throw new TypeError('Failed to fetch'); } });
-        const registration = new AuthRegistration({ connectionService: connection, authEvents });
-        assert.equal(await registration.handleRegistration('anna', 'a@x.it', 'pw'), false);
+describe('AuthService: registration and account operations', () => {
+    it('registration network error returns false with an Italian message', async () => {
+        const { service, log } = await setup({ handler: () => { throw new TypeError('Failed to fetch'); } });
+        assert.equal(await service.handleRegistration('anna', 'a@x.it', 'pw'), false);
         assert.match(log.find(e => e.type === 'auth:registration-failed').detail.error, /Registrazione non riuscita/);
+    });
+    it('registration: 201 is a success', async () => {
+        const { service, calls, types } = await setup({ handler: () => ({ status: 201, body: { message: 'ok' } }) });
+        assert.equal(await service.handleRegistration('anna', 'a@x.it', 'pw'), true);
+        assert.deepEqual(JSON.parse(calls[0].body), { username: 'anna', email: 'a@x.it', password: 'pw' });
+        assert.deepEqual(types(), ['auth:registration-success']);
+    });
+    it('deleteAccount calls the user route and surfaces the server message', async () => {
+        const { service, calls } = await setup({ handler: () => ({ status: 403, body: { message: 'Password errata' } }) });
+        await assert.rejects(service.deleteAccount('anna', 'pw'), /403 - Password errata/);
+        assert.equal(calls[0].url, '/api/user/account');
+        assert.equal(calls[0].method, 'DELETE');
     });
 });

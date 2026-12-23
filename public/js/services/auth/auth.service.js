@@ -6,6 +6,7 @@ class AuthService {
         this.authStorage = config.authStorage;
         this.authEvents = config.authEvents;
         this.API_BASE_URL = '/api/auth';
+        this.API_USER_URL = '/api/user';
         this.userAuthenticated = false;
         this.syncOnline = false;
 
@@ -187,6 +188,17 @@ class AuthService {
         return send();
     }
 
+    // JSON request. With `authenticated` it goes through authFetch (Bearer, one retry on 401)
+    _sendJson(url, body, { method = 'POST', authenticated = false, signal } = {}) {
+        const opts = {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            signal
+        };
+        return authenticated ? this.authFetch(url, opts) : fetch(url, opts);
+    }
+
     emitAuthenticated() {
         this.userAuthenticated = true;
         this.authEvents.dispatch('auth:authenticated');
@@ -258,12 +270,7 @@ class AuthService {
                     return true;
                 }
                 // the refresh secret travels in the HttpOnly cookie
-                const response = await fetch(`${this.API_BASE_URL}/refresh-token`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: '{}',
+                const response = await this._sendJson(`${this.API_BASE_URL}/refresh-token`, {}, {
                     signal: AbortSignal.timeout(this.refreshTimeoutMs)
                 });
                 if (stale()) return false;
@@ -342,13 +349,7 @@ class AuthService {
         try {
             // Check if online first
             if (this.connectionService.online()) {
-                const response = await fetch(`${this.API_BASE_URL}/login`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({ username, password })
-                });
+                const response = await this._sendJson(`${this.API_BASE_URL}/login`, { username, password });
                 if (!response.ok) {
                     let message = `${response.status} - Login non riuscito.`;
                     // 4xx: the server message is meant for the user; 5xx may carry internal details
@@ -420,13 +421,7 @@ class AuthService {
             if (this.connectionService.online()) {
                 // The server authenticates the logout by the refresh cookie alone: no access
                 // token is needed, so it works even after a long idle
-                const response = await fetch(`${this.API_BASE_URL}/logout`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: '{}'
-                });
+                const response = await this._sendJson(`${this.API_BASE_URL}/logout`, {});
                 if (!response.ok) {
                     console.warn(`Logout: the server answered ${response.status}, the session may still be active there`);
                 }
@@ -477,65 +472,66 @@ class AuthService {
         return true;
     }
 
-    async changePassword(username, oldPassword, newPassword) {
+    // Account operations needing the access token: they throw, the calling modal shows the message
+    async _accountRequest(url, method, body, offlineMessage) {
+        if (!this.connectionService.online()) throw new Error(offlineMessage);
+        const response = await this._sendJson(url, body, { method, authenticated: true });
+        if (response.ok) return true;
+        // on a 401 authFetch already tried to refresh and refreshTokenSilently handled the outcome
+        const data = await response.json().catch(() => ({}));
+        throw new Error(`${response.status} - ${data.message || 'Errore sconosciuto'}`);
+    }
+
+    changePassword(username, currentPassword, newPassword) {
+        return this._accountRequest(`${this.API_BASE_URL}/change-password`, 'PUT',
+            { username, currentPassword, newPassword },
+            'Impossibile cambiare la password mentre la connessione è offline.');
+    }
+
+    deleteAccount(username, password) {
+        return this._accountRequest(`${this.API_USER_URL}/account`, 'DELETE',
+            { username, password },
+            'Impossibile rimuovere un account mentre la connessione è offline.');
+    }
+
+    async handleRegistration(username, email, password) {
+        const failed = error => {
+            this.authEvents.dispatch('auth:registration-failed', { error });
+            return false;
+        };
+        if (!this.connectionService.online()) return failed('Richiesta registrazione fallita. Non sei online.');
         try {
-            if (!this.connectionService.online()) {
-                throw new Error('Cannot change password while offline.');
-            }
-            const response = await this.authFetch(`${this.API_BASE_URL}/change-password`, {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    username: username,
-                    currentPassword: oldPassword,
-                    newPassword: newPassword
-                })
-            });
-            if (response.ok) {
-                return true;
-            }
-            // on a 401 authFetch already tried to refresh and refreshTokenSilently handled the outcome
-            const error = (await response.json()).message;
-            throw new Error(`${response.status} - ${error}`);
+            const response = await this._sendJson(`${this.API_BASE_URL}/register`, { username, email, password });
+            const { message } = await response.json();
+            if (response.status !== 201) return failed(message);
+            this.authEvents.dispatch('auth:registration-success', { message });
+            return true;
         } catch (error) {
-            console.error('Error in changePassword:', error.message);
-            throw error;
+            console.error('Registration error:', error);
+            return failed('Registrazione non riuscita. Controlla la connessione e riprova.');
         }
     }
 
     async passwordReset(email) {
-
+        const failed = error => {
+            this.authEvents.dispatch('auth:password-reset-failed', { error });
+            return false;
+        };
+        if (!this.connectionService.online()) return failed('Richiesta reset password fallita. Non sei online.');
         try {
-            // Only attempt to contact server if online
-            if (this.connectionService.online()) {
-                const response = await fetch(`${this.API_BASE_URL}/forgot-password`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({ email: email })
-                });
-                // the server answers 200 whether or not the account exists: any other status
-                // is a real failure and reporting it reveals nothing
-                if (!response.ok) {
-                    const error = response.status === 429
-                        ? 'Troppi tentativi. Riprova tra qualche minuto.'
-                        : 'Richiesta reset password fallita. Riprova più tardi.';
-                    this.authEvents.dispatch('auth:password-reset-failed', { error });
-                    return false;
-                }
-                this.authEvents.dispatch('auth:password-reset-success', { message: 'Richiesta reset password accettata. Controlla la tua posta.' });
-                return true;
-            } else {
-                this.authEvents.dispatch('auth:password-reset-failed', { error: 'Richiesta reset password fallita. Non sei online.' });
-                return false;
+            const response = await this._sendJson(`${this.API_BASE_URL}/forgot-password`, { email });
+            // the server answers 200 whether or not the account exists: any other status
+            // is a real failure and reporting it reveals nothing
+            if (!response.ok) {
+                return failed(response.status === 429
+                    ? 'Troppi tentativi. Riprova tra qualche minuto.'
+                    : 'Richiesta reset password fallita. Riprova più tardi.');
             }
+            this.authEvents.dispatch('auth:password-reset-success', { message: 'Richiesta reset password accettata. Controlla la tua posta.' });
+            return true;
         } catch (error) {
             console.error('Password reset error:', error);
-            this.authEvents.dispatch('auth:password-reset-failed', { error: 'Richiesta reset password fallita. Controlla la connessione e riprova.' });
-            return false;
+            return failed('Richiesta reset password fallita. Controlla la connessione e riprova.');
         }
     }
 }
