@@ -71,9 +71,9 @@ const editAllowedEmailModal = {
 
 const allowedEmailTableComponent = {
   init: async function (authService, connectionService) {
-    // Ensure this component is only initialized once
-    if (this.initialized === "initialized") return;
-    this.initialized = "initialized";
+    // DOM and listeners are set up once, the list is reloaded at every opening
+    if (this.initialized) return this.reload();
+    this.initialized = true;
 
     adminService.init({ authService, connectionService });
 
@@ -107,8 +107,8 @@ const allowedEmailTableComponent = {
     // Set up event listeners
     this.setupEventListeners();
 
-    // Load initial data
-    await this.loadAllowedEmails();
+    // Load initial data (the search field may still hold an earlier term)
+    await this.reload();
   },
 
   generateTableHeaders: function () {
@@ -166,13 +166,11 @@ const allowedEmailTableComponent = {
     this.setLoading(true);
 
     try {
-      // Use search if provided, otherwise get all samples
-      if (searchTerm) {
-        this.alloweds = (await adminService.getAllowedEmails()).data;
-        this.alloweds = this.alloweds.filter(item => item.email.toLowerCase().includes(searchTerm) || (item.notes && item.notes.toLowerCase().includes(searchTerm)));
-      } else {
-        this.alloweds = (await adminService.getAllowedEmails()).data;
-      }
+      const term = searchTerm.toLowerCase();
+      const all = (await adminService.getAllowedEmails()).data;
+      this.alloweds = term
+        ? all.filter(item => item.email.toLowerCase().includes(term) || item.notes?.toLowerCase().includes(term))
+        : all;
 
       // Sort the data
       this.sortData();
@@ -204,6 +202,10 @@ const allowedEmailTableComponent = {
   },
 
   renderTable: function () {
+    // the selected entry may be gone (filtered out, removed or renamed)
+    if (!this.getSelectedLine()) this.selectedId = null;
+    this.editButton.disabled = this.deleteButton.disabled = !this.selectedId;
+
     // Clear current table content
     this.tableBody.innerHTML = '';
 
