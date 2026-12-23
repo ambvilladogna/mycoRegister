@@ -42,8 +42,8 @@ class AuthRegistration {
             }
         } catch (error) {
             console.error('Registration error:', error);
-            this.authEvents.dispatch('auth:registration-failed', { error: error.message });
-            return true;
+            this.authEvents.dispatch('auth:registration-failed', { error: 'Registrazione non riuscita. Controlla la connessione e riprova.' });
+            return false;
         }
     }
 }

@@ -661,3 +661,72 @@ describe('LoginComponent: login required messages', () => {
         assert.equal(dom.error.hidden, true);
     });
 });
+
+describe('AuthService: logout while a refresh is in flight', () => {
+    async function race(answer) {
+        let release;
+        const c = await setup({
+            session: storedSession(),
+            handler: (call) => call.url.endsWith('/refresh-token')
+                ? new Promise(resolve => { release = () => resolve(answer); })
+                : { body: {} }
+        });
+        const pending = c.service.refreshTokenSilently();
+        while (!release) await new Promise(resolve => setImmediate(resolve));
+        await c.service.handleLogout();
+        const before = c.types().length;
+        release();
+        assert.equal(await pending, false);
+        return { ...c, late: c.types().slice(before) };
+    }
+
+    for (const [name, answer] of [
+        ['a success', { body: refreshBody() }],
+        ['a 401', { status: 401 }],
+        ['a 500', { status: 500 }]
+    ]) {
+        it(`${name} arriving after the logout is ignored`, async () => {
+            const { service, late } = await race(answer);
+            assert.deepEqual(late, []);
+            assert.equal(service.isAuthenticated(), false);
+            assert.equal(await service.getToken(), null);
+            assert.ok(!service.refreshTimeout);
+            assert.ok(!service._refreshRetryTimeout);
+        });
+    }
+});
+
+describe('AuthService: session expiring while the app is open', () => {
+    it('asks for a new login (session-expired) and drops the session', async () => {
+        const { service, authStorage, calls } = await setup({ session: storedSession({ expiresAt: minutes(-1) }) });
+        assert.equal(await service.refreshTokenSilently(), false);
+        assert.equal(service.getLoginRequiredReason(), 'session-expired');
+        assert.equal(await authStorage.load(), null);
+        assert.equal(calls.length, 0);
+    });
+});
+
+describe('AuthService: password reset failures', () => {
+    for (const [name, handler] of [
+        ['a network error', () => { throw new TypeError('Failed to fetch'); }],
+        ['a 500', () => ({ status: 500 })],
+        ['a 429', () => ({ status: 429 })]
+    ]) {
+        it(`${name} is reported as a failure`, async () => {
+            const { service, types } = await setup({ handler });
+            assert.equal(await service.passwordReset('a@x.it'), false);
+            assert.ok(types().includes('auth:password-reset-failed'));
+            assert.ok(!types().includes('auth:password-reset-success'));
+        });
+    }
+});
+
+describe('AuthRegistration: failures', () => {
+    it('a network error returns false with an Italian message', async () => {
+        const { AuthRegistration } = await loadClientModule('services/auth/auth.registration.js');
+        const { authEvents, connection, log } = await setup({ handler: () => { throw new TypeError('Failed to fetch'); } });
+        const registration = new AuthRegistration({ connectionService: connection, authEvents });
+        assert.equal(await registration.handleRegistration('anna', 'a@x.it', 'pw'), false);
+        assert.match(log.find(e => e.type === 'auth:registration-failed').detail.error, /Registrazione non riuscita/);
+    });
+});

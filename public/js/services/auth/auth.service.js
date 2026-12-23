@@ -17,6 +17,9 @@ class AuthService {
         this._accessToken = null;
         this._accessTokenExpiresAt = null;
 
+        // Bumped on login and logout: a refresh started before the bump must discard its outcome
+        this._epoch = 0;
+
         // Auto-refresh token setup
         this.refreshTimeout = null;
         this.tokenRefreshThreshold = 120000; // 2 minute before expiry
@@ -60,12 +63,15 @@ class AuthService {
             console.log('AUTH: no session found in storage');
             return null;
         }
-        const validSession = session.hasOwnProperty('expiresAt') && new Date(session.expiresAt) > new Date();
-        if (!validSession) {
+        if (this._isExpired(session)) {
             console.log('AUTH: expired session found in storage');
             return null;
         }
         return session;
+    }
+
+    _isExpired(session) {
+        return !session.expiresAt || new Date(session.expiresAt) <= new Date();
     }
 
     // The refresh token is an HttpOnly cookie that scripts cannot see: the session metadata only
@@ -148,7 +154,7 @@ class AuthService {
                 console.log('AUTH: No previous session found, user is unauthenticated');
                 return;
             }
-            if (!session.expiresAt || new Date(session.expiresAt) <= new Date()) {
+            if (this._isExpired(session)) {
                 await this.requireNewLogin('session-expired');
                 console.log('AUTH: expired session found, user is unauthenticated');
                 return;
@@ -292,6 +298,7 @@ class AuthService {
     }
 
     async clearSession() {
+        this._epoch++;
         // Clear session data and the in-memory access token
         this._setAccessToken(null, null);
         this._refreshRetryCount = 0;
@@ -335,9 +342,12 @@ class AuthService {
         this.authEvents.dispatch('auth:refresh-start');
 
         this._refreshingToken = true;
+        const epoch = this._epoch;
+        const stale = () => epoch !== this._epoch;
         this._refreshingTokenPromise = (async () => {
             try {
-                const session = await this.validStoredSession();
+                const session = await this.authStorage.load();
+                if (stale()) return false;
                 if (!session) {
                     this.emitUnAuthenticated();
                     this.emitSyncOffline();
@@ -345,6 +355,12 @@ class AuthService {
                         reason: 'Nessuna sessione valida disponibile'
                     });
                     console.log('Refreshing token: No valid session found, user is unauthenticated');
+                    return false;
+                }
+                if (this._isExpired(session)) {
+                    this.authEvents.dispatch('auth:refresh-failed', { reason: 'Sessione scaduta' });
+                    await this.requireNewLogin('session-expired');
+                    console.log('Refreshing token: session expired, user is unauthenticated');
                     return false;
                 }
                 // valid session found
@@ -379,6 +395,7 @@ class AuthService {
                     body: '{}',
                     signal: this._timeoutSignal(this.refreshTimeoutMs)
                 });
+                if (stale()) return false;
                 if (response.status === 401) {
                     // the server no longer accepts the session (revoked, expired, account deleted)
                     this.emitUnAuthenticated();
@@ -396,6 +413,7 @@ class AuthService {
                     throw new Error(`Aggiornamento token fallito (${response.status})`);
                 }
                 const responseData = await response.json();
+                if (stale()) return false;
                 // Check for proper response structure
                 if (!responseData.data || !responseData.data.token || !responseData.data.expiresAt) {
                     throw new Error('Il server ha inviato una risposta con un formato non corretto');
@@ -420,10 +438,11 @@ class AuthService {
                 console.log('Refreshing token: token refreshed successfully');
                 return true;
             } catch (error) {
+                if (stale()) return false;
                 const sessionKept = await this.safeFallbackToOffline('token-refresh', error);
                 console.error('Silent token refresh failed:', error);
                 // network / server trouble: try again later instead of staying offline until a reload
-                if (sessionKept) this.scheduleRefreshRetry();
+                if (sessionKept && !stale()) this.scheduleRefreshRetry();
                 return false;
             } finally {
                 this._refreshingToken = false;
@@ -500,6 +519,7 @@ class AuthService {
                     refreshTokenExpiryAt: refreshTokenExpiresAt,
                     expiresAt: refreshTokenExpiresAt
                 };
+                this._epoch++;
                 await this.authStorage.save(session);
                 // The access token lives in memory: set it before any event is dispatched
                 this._setAccessToken(token, tokenExpiresAt);
@@ -532,6 +552,8 @@ class AuthService {
     async handleLogout() {
         // Dispatch logout start event
         this.authEvents.dispatch('auth:logout-start');
+        // a refresh answering while the logout request runs is already stale
+        this._epoch++;
 
         try {
             // Only attempt to contact server if online
@@ -654,7 +676,6 @@ class AuthService {
         try {
             // Only attempt to contact server if online
             if (this.connectionService.online()) {
-                // Call logout API to invalidate the token on server
                 const response = await fetch(`${this.API_BASE_URL}/forgot-password`, {
                     method: 'POST',
                     headers: {
@@ -662,8 +683,13 @@ class AuthService {
                     },
                     body: JSON.stringify({ email: email })
                 });
-                if (response.status === 429) {
-                    this.authEvents.dispatch('auth:password-reset-failed', { error: 'Troppi tentativi. Riprova tra qualche minuto.' });
+                // the server answers 200 whether or not the account exists: any other status
+                // is a real failure and reporting it reveals nothing
+                if (!response.ok) {
+                    const error = response.status === 429
+                        ? 'Troppi tentativi. Riprova tra qualche minuto.'
+                        : 'Richiesta reset password fallita. Riprova più tardi.';
+                    this.authEvents.dispatch('auth:password-reset-failed', { error });
                     return false;
                 }
                 this.authEvents.dispatch('auth:password-reset-success', { message: 'Richiesta reset password accettata. Controlla la tua posta.' });
@@ -673,8 +699,9 @@ class AuthService {
                 return false;
             }
         } catch (error) {
-            this.authEvents.dispatch('auth:password-reset-success', { message: 'Richiesta reset password accettata. Controlla la tua posta.' });
-            return true;
+            console.error('Password reset error:', error);
+            this.authEvents.dispatch('auth:password-reset-failed', { error: 'Richiesta reset password fallita. Controlla la connessione e riprova.' });
+            return false;
         }
     }
 }
