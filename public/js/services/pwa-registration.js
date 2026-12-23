@@ -34,27 +34,6 @@ async function registerServiceWorker() {
 }
 
 function setupUpdateHandling(registration) {
-    // Listen for controller change once
-    let hadController = !!navigator.serviceWorker.controller;
-
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-        updatePromptShown = false;
-        updateAvailable = false;
-
-        if (refreshing) return;
-
-
-        // Only reload if we had a controller before (i.e., this is an update, not first install)
-        if (hadController) {
-            refreshing = true;
-            console.log('Service Worker updated, reloading...');
-            showUpdateAppliedMessage();
-            setTimeout(() => window.location.reload(), 1500);
-        } else {
-            console.log('Service Worker installed for first time, no reload needed');
-        }
-    });
-
     // Check if there's an update waiting right now
     if (registration.waiting) {
         promptUserToUpdate(registration);
@@ -173,20 +152,24 @@ function promptUserToUpdate(registration) {
 }
 
 let userRequestedUpdate = false;
-let hadController = false;
+// false on the very first visit, until a worker takes control of the page
+let hadController = !!navigator.serviceWorker?.controller;
 
-navigator.serviceWorker.addEventListener('controllerchange', () => {
+// The only controllerchange listener: added at module load, so no change is missed
+navigator.serviceWorker?.addEventListener('controllerchange', () => {
     updatePromptShown = false;
     updateAvailable = false;
     if (refreshing) return;
 
     // First claim of an uncontrolled page: nothing to reload
-    if (!userRequestedUpdate && !hadController) {
+    if (!hadController && !userRequestedUpdate) {
         hadController = true;
-        console.log('SW now controlling this page, no reload needed');
+        console.log('Service Worker installed for first time, no reload needed');
         return;
     }
+
     refreshing = true;
+    console.log('Service Worker updated, reloading...');
     showUpdateAppliedMessage();
     setTimeout(() => window.location.reload(), 1500);
 });
