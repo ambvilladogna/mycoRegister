@@ -2,91 +2,69 @@ import { adminService } from '../services/admin.service.js';
 import ModalUtils from '../utils/modal.js';
 
 const editAllowedEmailModal = {
-  constructor() {
-    this.modal = null;
-  },
+  modal: null,
 
-  init: async function (email = '', notes = '') {
-    const self = this;
-    if (this.modal) return;
-    this.modal = ModalUtils.create('Email autorizzate', function (modalBody) {
+  // A new modal on every opening: one closed with ×, Esc or a backdrop click is only
+  // hidden and still holds the previous entry
+  show: function (email = '', notes = '') {
+    this.modal?.destroy();
+    const isNew = email === '';
+
+    const modal = this.modal = ModalUtils.create('Email autorizzate', function (modalBody) {
       modalBody.innerHTML = `
-          <div>    
-              <form >
+          <div>
+              <form>
                   <div class="form-group">
                     <label for="allowedEmail">Email autorizzate:</label>
-                    <input type="email" id="allowedEmail" name="allowed-email" value="${email}" required>
+                    <input type="email" id="allowedEmail" name="allowed-email" required>
                   </div>
                   <div class="form-group">
-                    <label for="emailNotes">Notes:</label>
-                    <input type="text" id="emailNotes" name="notes" value="${notes}" required>
+                    <label for="allowedNotes">Note:</label>
+                    <input type="text" id="allowedNotes" name="notes" required>
                   </div>
                   <div class="btnColumn">
                       <button type="submit" class="btn primary maxWidth">Salva</button>
                       <button type="button" id="cancel-btn" class="btn primary maxWidth">Annulla</button>
-                  </div>    
+                  </div>
               </form>
               <div id="modal-message"></div>
           </div>
           `;
-      Promise.resolve().then(() => {
-        const submitBtn = modalBody.querySelector('button[type="submit"]');
-        if (submitBtn) {
-          submitBtn.addEventListener('click', async (event) => {
-            event.preventDefault();
-            const newEmail = modalBody.querySelector('#allowedEmail').value.trim();
-            const notes = modalBody.querySelector('#emailNotes').value.trim();
-            const messageDiv = modalBody.querySelector('#modal-message');
-            messageDiv.textContent = '';
-            messageDiv.className = 'modal-error';
+      const emailInput = modalBody.querySelector('#allowedEmail');
+      const notesInput = modalBody.querySelector('#allowedNotes');
+      // set as properties, never interpolated into the markup: quotes are legitimate text
+      emailInput.value = email;
+      notesInput.value = notes;
 
-            try {
-              let success = null;
-              if (email === '') {
-                success = await adminService.addAllowedEmail(newEmail, notes);
-              } else {
-                success = await adminService.updateAllowedEmail(email, newEmail, notes);
-              }
-              if (success) {
-                messageDiv.className = 'modal-success';
-                if (email === '')
-                  messageDiv.textContent = 'Email autorizzata aggiunta.';
-                else
-                  messageDiv.textContent = 'Email autorizzata modificata.';
-                await new Promise(resolve => setTimeout(resolve, 2000));
-                allowedEmailTableComponent.loadAllowedEmails();
-                self.modal.destroy();
-                self.modal = null;
-              } else {
-                messageDiv.className = 'modal-error';
-                if (email === '')
-                  messageDiv.textContent = "Errore durante l'aggiunta di una nuova email autorizzata.";
-                else
-                  messageDiv.textContent = 'Errore durante la modific di una email autorizzata.';
-              }
-            } catch (error) {
-              messageDiv.className = 'modal-error';
-              if (email === '')
-                messageDiv.textContent = error.message || "Errore durante l'aggiunta di una nuova email autorizzata.";
-              else
-                messageDiv.textContent = error.message || 'Errore durante la modific di una email autorizzata.';
-            }
-          });
-        }
-        const cancelBtn = modalBody.querySelector('#cancel-btn');
-        if (cancelBtn) {
-          cancelBtn.addEventListener('click', async () => {
-            self.modal.destroy();
-            self.modal = null;
-          });
+      modalBody.querySelector('form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const messageDiv = modalBody.querySelector('#modal-message');
+        messageDiv.textContent = '';
+        messageDiv.className = 'modal-error';
+        try {
+          const newEmail = emailInput.value.trim();
+          const newNotes = notesInput.value.trim();
+          if (isNew) {
+            await adminService.addAllowedEmail(newEmail, newNotes);
+          } else {
+            await adminService.updateAllowedEmail(email, newEmail, newNotes);
+          }
+          messageDiv.className = 'modal-success';
+          messageDiv.textContent = isNew ? 'Email autorizzata aggiunta.' : 'Email autorizzata modificata.';
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          allowedEmailTableComponent.reload();
+          // this instance only: another one may have been opened in the meantime
+          modal.destroy();
+        } catch (error) {
+          messageDiv.textContent = error.message || (isNew
+            ? "Errore durante l'aggiunta di una nuova email autorizzata."
+            : 'Errore durante la modifica di una email autorizzata.');
         }
       });
+      modalBody.querySelector('#cancel-btn').addEventListener('click', () => modal.destroy());
     });
-  },
 
-  show: async function (email, notes) {
-    if (!this.modal) await this.init(email, notes);
-    this.modal.show();
+    modal.show();
   }
 };
 
@@ -382,12 +360,11 @@ const allowedEmailTableComponent = {
     this.deleteButton.disabled = false;
   },
 
-  handleNew: async function () {
-    await editAllowedEmailModal.show();
-    this.loadAllowedEmails();
+  handleNew: function () {
+    editAllowedEmailModal.show();
   },
 
-  handleEdit: async function () {
+  handleEdit: function () {
     const selectedSample = this.getSelectedLine();
     if (!selectedSample) return;
     editAllowedEmailModal.show(selectedSample.email, selectedSample.notes);
@@ -418,9 +395,9 @@ const allowedEmailTableComponent = {
     }
   },
 
-  handleSyncDataChange: async function (event) {
-    const searchTerm = this.searchInput.value.trim();
-    await this.loadAllowedEmails(searchTerm);
+  // Reload the list, keeping the current search
+  reload: function () {
+    return this.loadAllowedEmails(this.searchInput.value.trim());
   },
 
   // Utility functions
