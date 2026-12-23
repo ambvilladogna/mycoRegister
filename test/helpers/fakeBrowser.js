@@ -112,13 +112,21 @@ function installFetch(handler) {
 // The client files are ES modules inside a CommonJS package: import copies as .mjs
 // (transform: optional source rewrite, e.g. to swap a bundled dependency for a fake)
 const loaded = {};
+// The whole of public/js is mirrored once, so that relative imports between modules resolve
+let mirror = null;
+function mirrorClient() {
+    if (!mirror) {
+        mirror = fs.mkdtempSync(path.join(os.tmpdir(), 'mr-client-'));
+        fs.cpSync(path.join(__dirname, '..', '..', 'public', 'js'), mirror, { recursive: true });
+        fs.writeFileSync(path.join(mirror, 'package.json'), '{"type":"module"}');
+    }
+    return mirror;
+}
+
 async function loadClientModule(file, transform) {
     if (!loaded[file]) {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mr-client-'));
-        const target = path.join(dir, `${path.basename(file, '.js')}.mjs`);
-        let source = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', file), 'utf8');
-        if (transform) source = transform(source);
-        fs.writeFileSync(target, source);
+        const target = path.join(mirrorClient(), file);
+        if (transform) fs.writeFileSync(target, transform(fs.readFileSync(target, 'utf8')));
         loaded[file] = import(pathToFileURL(target).href);
     }
     return loaded[file];

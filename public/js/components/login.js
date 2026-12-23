@@ -1,7 +1,6 @@
 // login.js - Component for handling login UI visibility
 
-// uses /js/services/auth/auth.service.js';
-// uses /js/services/auth/auth.events.js';
+import { showView, currentView } from '../utils/views.js';
 
 // Why a new login is needed (detail.reason of auth:needs-login)
 const LOGIN_REQUIRED_MESSAGES = {
@@ -15,8 +14,6 @@ class LoginComponent {
     this.authEvents = config.authEvents;
     this.connectionService = config.connectionService;
     this.authContainer = null;
-    this.appContainer = null;
-    this.adminContainer = null;
     //  this.init();
   }
 
@@ -39,10 +36,6 @@ class LoginComponent {
     // Get references to DOM elements
     this.authContainer = document.getElementById('auth-container');
     if (!this.authContainer) console.error('Auth container not found in the DOM');
-    this.appContainer = document.getElementById('app-container');
-    if (!this.appContainer) console.error('App container not found in the DOM');
-    this.adminContainer = document.getElementById('admin-container');
-    if (!this.adminContainer) console.error('Admin container not found in the DOM');
     const authToggleLogin = document.getElementById('auth-toggle-login');
     if (!authToggleLogin)
       console.error('Toggle login button not found in the DOM');
@@ -126,23 +119,13 @@ class LoginComponent {
   }
 
   showAuthContainer() {
-    if (this.authContainer) {
-      // Remove 'hidden' class to show the login form
-      this.authContainer.classList.remove('hidden');
-      document.getElementById('auth-login-username').focus();
-      // Add 'hidden' class to hide the app-container
-      this.appContainer.classList.add('hidden');
-      this.adminContainer.classList.add('hidden');
-    }
+    showView('auth');
+    document.getElementById('auth-login-username')?.focus();
   }
 
   hideAuthContainer() {
-    if (this.authContainer) {
-      // Add 'hidden' class to hide the login form
-      this.authContainer.classList.add('hidden');
-      // Remove 'hidden' class to show the app-container
-      this.appContainer.classList.remove('hidden');
-    }
+    // AUTHENTICATED is emitted on every token refresh too: do not leave the admin view
+    if (currentView() !== 'admin') showView('app');
   }
 
   loginSuccess() {

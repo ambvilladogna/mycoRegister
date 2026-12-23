@@ -3,6 +3,7 @@ import ModalUtils from '../utils/modal.js';
 import { listSpeciesModal } from './listSpeciesModal.js';
 import { changePasswordModal } from './changePasswordModal.js';
 import { deleteAccountModal } from './deleteAccountModal.js';
+import { showView } from '../utils/views.js';
 
 const userProfileModal = {
   constructor(config) {
@@ -83,8 +84,7 @@ const userProfileModal = {
           const manageAllowedBtn = modalBody.querySelector('#manage-allowed-btn');
           if (manageAllowedBtn) {
             manageAllowedBtn.addEventListener('click', async () => {
-              document.getElementById('app-container').classList.add('hidden');
-              document.getElementById('admin-container').classList.remove('hidden');
+              showView('admin');
               try {
                 const { allowedEmailTableComponent } = await import('./allowedEmailTable.js')
                 await allowedEmailTableComponent.init(authService, connectionService);

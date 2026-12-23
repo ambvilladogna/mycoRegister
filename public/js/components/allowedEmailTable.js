@@ -1,5 +1,6 @@
 import { adminService } from '../services/admin.service.js';
 import ModalUtils from '../utils/modal.js';
+import { showView } from '../utils/views.js';
 
 const editAllowedEmailModal = {
   modal: null,
@@ -19,8 +20,8 @@ const editAllowedEmailModal = {
                     <input type="email" id="allowedEmail" name="allowed-email" required>
                   </div>
                   <div class="form-group">
-                    <label for="allowedNotes">Note:</label>
-                    <input type="text" id="allowedNotes" name="notes" required>
+                    <label for="emailNotes">Note:</label>
+                    <input type="text" id="emailNotes" name="notes" required>
                   </div>
                   <div class="btnColumn">
                       <button type="submit" class="btn primary maxWidth">Salva</button>
@@ -31,7 +32,7 @@ const editAllowedEmailModal = {
           </div>
           `;
       const emailInput = modalBody.querySelector('#allowedEmail');
-      const notesInput = modalBody.querySelector('#allowedNotes');
+      const notesInput = modalBody.querySelector('#emailNotes');
       // set as properties, never interpolated into the markup: quotes are legitimate text
       emailInput.value = email;
       notesInput.value = notes;
@@ -148,9 +149,7 @@ const allowedEmailTableComponent = {
 
     // Action buttons
     this.homeButton.addEventListener('click', () => {
-      document.getElementById('admin-container').classList.add('hidden');
-      document.getElementById('app-container').classList.remove('hidden');
-      // window.location.href = '/';
+      showView('app');
     });
     this.newButton.addEventListener('click', this.handleNew.bind(this));
     this.editButton.addEventListener('click', this.handleEdit.bind(this));
