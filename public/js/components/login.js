@@ -7,7 +7,6 @@
 // Why a new login is needed (detail.reason of auth:needs-login)
 const LOGIN_REQUIRED_MESSAGES = {
   'session-expired': 'La sessione è scaduta. Effettua di nuovo il login.',
-  'refresh-expired': 'La sessione di sincronizzazione è scaduta. Effettua di nuovo il login per sincronizzare i dati.',
   'refresh-rejected': 'La sessione non è più valida sul server. Effettua di nuovo il login.'
 };
 

@@ -74,12 +74,6 @@ class AuthService {
         return !session.expiresAt || new Date(session.expiresAt) <= new Date();
     }
 
-    // The refresh token is an HttpOnly cookie that scripts cannot see: the session metadata only
-    // tells us until when it should be valid
-    hasValidRefreshSession(session) {
-        return !!session.refreshTokenExpiryAt && new Date(session.refreshTokenExpiryAt) > new Date();
-    }
-
     _setAccessToken(token, expiresAt) {
         this._accessToken = token;
         this._accessTokenExpiresAt = expiresAt;
@@ -160,12 +154,6 @@ class AuthService {
                 return;
             }
             const online = this.connectionService.online();
-            if (online && !this.hasValidRefreshSession(session)) {
-                // the server session is over: syncing needs a new login
-                await this.requireNewLogin('refresh-expired');
-                console.log('AUTH: refresh session expired, user is unauthenticated');
-                return;
-            }
             // Valid session: authenticated right away, sync waits for the token
             this.emitAuthenticated();
             this.emitSyncOffline();
@@ -372,21 +360,7 @@ class AuthService {
                     console.log('Refreshing token: offline with valid session found, user is authenticated');
                     return true;
                 }
-                // check for valid refresh token
-                const validRefreshToken = this.hasValidRefreshSession(session);
-                if (!validRefreshToken) {
-                    this.emitUnAuthenticated();
-                    this.emitSyncOffline();
-                    // Dispatch refresh failed event
-                    this.authEvents.dispatch('auth:refresh-failed', {
-                        reason: 'Nessun token di aggiornamento valido disponibilie'
-                    });
-                    await this.clearSession();
-                    this.requestLogin('refresh-expired');
-                    console.log('Refreshing token: no valid refresh token found, user is unauthenticated');
-                    return false;
-                }
-                // valid refresh session: the refresh secret travels in the HttpOnly cookie
+                // the refresh secret travels in the HttpOnly cookie
                 const response = await fetch(`${this.API_BASE_URL}/refresh-token`, {
                     method: 'POST',
                     headers: {
@@ -516,7 +490,7 @@ class AuthService {
                     email: userData.email,
                     role: userData.role,
                     remoteDbName: dbName,
-                    refreshTokenExpiryAt: refreshTokenExpiresAt,
+                    // the session lasts as long as the refresh cookie (a refresh does not extend it)
                     expiresAt: refreshTokenExpiresAt
                 };
                 this._epoch++;
@@ -625,20 +599,10 @@ class AuthService {
             this.setupTokenRefresh(this._accessTokenExpiresAt);
             return true;
         }
-        // No valid token, check if we can refresh
-        if (this.hasValidRefreshSession(session)) {
-            console.log('SyncOfflineAuth: online with no valid token found, trying to refresh token');
-            const res = await this.refreshTokenSilently();
-            if (res) {
-                console.log('SyncOfflineAuth: successfully refreshed token');
-            }
-            // otherwise refreshTokenSilently has already handled the failure (fallback to offline or unauthenticated)
-            return true;
-        }
-        // the server session is over: syncing needs a new login
-        await this.requireNewLogin('refresh-expired');
-        console.log('SyncOfflineAuth: refresh session expired, going to login');
-        return false;
+        console.log('SyncOfflineAuth: online with no valid token found, trying to refresh token');
+        // on failure refreshTokenSilently has already dealt with the auth state
+        await this.refreshTokenSilently();
+        return true;
     }
 
     async changePassword(username, oldPassword, newPassword) {
