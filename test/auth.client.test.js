@@ -679,6 +679,23 @@ describe('AuthService: session expiring while the app is open', () => {
     });
 });
 
+describe('AuthService: session expiring while a refresh is in flight', () => {
+    it('followed by a network error: login needed (session-expired)', async () => {
+        let c;
+        c = await setup({
+            session: storedSession(),
+            handler: async () => {
+                await c.authStorage.save(storedSession({ expiresAt: minutes(-1) }));
+                throw new TypeError('Failed to fetch');
+            }
+        });
+        assert.equal(await c.service.refreshTokenSilently(), false);
+        assert.equal(c.service.getLoginRequiredReason(), 'session-expired');
+        assert.equal(await c.authStorage.load(), null);
+        assert.ok(!c.service._refreshRetryTimeout);
+    });
+});
+
 describe('AuthService: password reset failures', () => {
     for (const [name, handler] of [
         ['a network error', () => { throw new TypeError('Failed to fetch'); }],

@@ -1,9 +1,5 @@
 // auth/auth.service.js - Core authentication service
 
-// uses /js/services/connection.js';
-// uses /js/services/auth/auth.storage.js';
-// uses /js/services/auth/auth.events.js';
-
 class AuthService {
     constructor(config) {
         this.connectionService = config.connectionService;
@@ -47,12 +43,7 @@ class AuthService {
     }
 
     static async create(config = {}) {
-        // Prepare any data needed for constructor
-        const instanceConfig = {
-            // Could add any pre-computed values here
-            ...config
-        };
-        const instance = new AuthService(instanceConfig);
+        const instance = new AuthService(config);
         await instance.init();
         return instance;
     }
@@ -81,42 +72,6 @@ class AuthService {
 
     _hasValidAccessToken() {
         return !!this._accessToken && new Date(this._accessTokenExpiresAt) > new Date();
-    }
-
-    async safeFallbackToOffline(context = 'unknown', error = null) {
-        try {
-            // First, check if we still have a valid session for offline work
-            const session = await this.validStoredSession();
-
-            if (session) {
-                // We have a valid session - maintain authentication in offline mode
-                this.emitAuthenticated();
-                this.emitSyncOffline();
-
-                // Clear any pending token refresh timeouts since we're going offline
-                await this.clearRefreshTimeout();
-
-                console.log(`AUTH: Safe fallback to offline mode from ${context} - user remains authenticated`);
-
-                return true; // Successfully fell back to offline
-            } else {
-                // No valid session - genuinely need to unauthenticate
-                this.emitUnAuthenticated();
-                this.emitSyncOffline();
-                await this.clearSession();
-
-                console.log(`AUTH: Safe fallback from ${context} - no valid session, user unauthenticated`);
-
-                return false; // Had to log user out
-            }
-        } catch (fallbackError) {
-            // If even the fallback fails, be conservative and log out
-            console.error(`AUTH: Fallback failed from ${context}:`, fallbackError);
-            this.emitUnAuthenticated();
-            this.emitSyncOffline();
-            await this.clearSession();
-            return false;
-        }
     }
 
     /**
@@ -177,31 +132,20 @@ class AuthService {
         return this.loginRequiredReason;
     }
 
-    async setupConnectionListeners() {
-        // Handle online state
-        this.connectionService.on('online', async () => {
-            // Connection is now online
-            await this.syncOfflineAuthentication();
-        });
-
-        // Handle offline state
+    setupConnectionListeners() {
+        this.connectionService.on('online', () => this.syncOfflineAuthentication());
+        // refreshing is pointless until the connection is back
         this.connectionService.on('offline', () => {
-            // Connection is now offline: refreshing is pointless until it is back
             this.emitSyncOffline();
             this.clearRefreshTimeout();
         });
     }
 
-    async clearRefreshTimeout() {
-        // Clear refresh interval
-        if (this.refreshTimeout) {
-            clearTimeout(this.refreshTimeout);
-            this.refreshTimeout = null;
-        }
-        if (this._refreshRetryTimeout) {
-            clearTimeout(this._refreshRetryTimeout);
-            this._refreshRetryTimeout = null;
-        }
+    clearRefreshTimeout() {
+        clearTimeout(this.refreshTimeout);
+        clearTimeout(this._refreshRetryTimeout);
+        this.refreshTimeout = null;
+        this._refreshRetryTimeout = null;
     }
 
     /**
@@ -215,18 +159,9 @@ class AuthService {
         return this.syncOnline;
     }
 
-    /*
-    / Provide session information for non authentication uses
-    */
-    async getSessionInfo() {
-        try {
-            const session = await this.authStorage.load();
-            if (!session) return null;
-            return session;
-        } catch (error) {
-            console.error('Failed to retrieve remote DB name:', error);
-            return null;
-        }
+    // Session metadata for non authentication uses (null if there is no session)
+    getSessionInfo() {
+        return this.authStorage.load();
     }
 
     async getToken() {
@@ -278,42 +213,24 @@ class AuthService {
         this._setAccessToken(null, null);
         this._refreshRetryCount = 0;
         await this.authStorage.clear();
-        await this.clearRefreshTimeout();
+        this.clearRefreshTimeout();
     }
     /**
      * Token refresh functionality
      */
     setupTokenRefresh(expiresAt) {
-        // Clear any existing timeout
-        if (this.refreshTimeout) {
-            clearTimeout(this.refreshTimeout);
-        }
-
-        // Calculate time until we should refresh (threshold before expiry)
-        const timeUntilRefresh = new Date(expiresAt).getTime() - Date.now() - this.tokenRefreshThreshold;
-
-        if (timeUntilRefresh <= 0) {
-            // Already past or very close to threshold, refresh soon but not immediately
-            // This avoids potential recursion during initialization
-            setTimeout(() => {
-                this.refreshTokenSilently().catch(console.error);
-            }, 100);
-            return;
-        }
-
-        // Set timeout to refresh just before expiry
+        clearTimeout(this.refreshTimeout);
+        // refresh shortly before expiry; never synchronously, to avoid recursion
+        const delay = new Date(expiresAt).getTime() - Date.now() - this.tokenRefreshThreshold;
         this.refreshTimeout = setTimeout(() => {
             this.refreshTokenSilently().catch(console.error);
-        }, timeUntilRefresh);
+        }, Math.max(delay, 100));
     }
 
     async refreshTokenSilently() {
-        // Guard against re-entry (prevent multiple simultaneous refresh attempts)
-        if (this._refreshingToken) {
-            return this._refreshingTokenPromise;
-        }
+        // single flight: concurrent callers share the same attempt
+        if (this._refreshingTokenPromise) return this._refreshingTokenPromise;
 
-        this._refreshingToken = true;
         const epoch = this._epoch;
         const stale = () => epoch !== this._epoch;
         this._refreshingTokenPromise = (async () => {
@@ -347,7 +264,7 @@ class AuthService {
                         'Content-Type': 'application/json'
                     },
                     body: '{}',
-                    signal: this._timeoutSignal(this.refreshTimeoutMs)
+                    signal: AbortSignal.timeout(this.refreshTimeoutMs)
                 });
                 if (stale()) return false;
                 if (response.status === 401) {
@@ -387,13 +304,21 @@ class AuthService {
                 return true;
             } catch (error) {
                 if (stale()) return false;
-                const sessionKept = await this.safeFallbackToOffline('token-refresh', error);
                 console.error('Silent token refresh failed:', error);
-                // network / server trouble: try again later instead of staying offline until a reload
-                if (sessionKept && !stale()) this.scheduleRefreshRetry();
+                // network / server trouble: work offline while the session lasts
+                const session = await this.validStoredSession();
+                if (stale()) return false;
+                if (!session) {
+                    await this.requireNewLogin('session-expired');
+                    return false;
+                }
+                this.emitAuthenticated();
+                this.emitSyncOffline();
+                this.clearRefreshTimeout();
+                // try again later instead of staying offline until a reload
+                this.scheduleRefreshRetry();
                 return false;
             } finally {
-                this._refreshingToken = false;
                 this._refreshingTokenPromise = null;
             }
         })();
@@ -409,14 +334,6 @@ class AuthService {
             this._refreshRetryTimeout = null;
             this.refreshTokenSilently().catch(console.error);
         }, delay);
-    }
-
-    // AbortSignal.timeout is missing in older browsers
-    _timeoutSignal(ms) {
-        if (typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
-        const controller = new AbortController();
-        setTimeout(() => controller.abort(), ms);
-        return controller.signal;
     }
 
     // Handle login form submission
@@ -494,13 +411,12 @@ class AuthService {
         }
     }
 
-    // Handle logout
+    // Handle logout: the local state is cleared whatever the server says
     async handleLogout() {
         // a refresh answering while the logout request runs is already stale
         this._epoch++;
-
+        let serverReached = true;
         try {
-            // Only attempt to contact server if online
             if (this.connectionService.online()) {
                 // The server authenticates the logout by the refresh cookie alone: no access
                 // token is needed, so it works even after a long idle
@@ -515,25 +431,14 @@ class AuthService {
                     console.warn(`Logout: the server answered ${response.status}, the session may still be active there`);
                 }
             }
-
-            this.emitUnAuthenticated();
-            this.emitSyncOffline();
-            // Clear session and tokens regardless of API call success
-            await this.clearSession();
-
-            return true;
         } catch (error) {
             console.error('Logout error:', error);
-
-            // If offline, or whatever, still clear local auth state
-            this.emitUnAuthenticated();
-            this.emitSyncOffline();
-            // Clear session and tokens regardless of API call success
-            await this.clearSession();
-            // Locally the user is logged out
-
-            return false;
+            serverReached = false;
         }
+        this.emitUnAuthenticated();
+        this.emitSyncOffline();
+        await this.clearSession();
+        return serverReached;
     }
 
     /**
