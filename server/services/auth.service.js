@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const config = require('../config');
 const { generateToken } = require('../utils/jwt.utils');
@@ -10,6 +11,27 @@ const log = require('../utils/logger');
 
 // CouchDB username for token generation
 const COUCHDB_USERNAME = process.env.COUCHDB_USERNAME;
+
+// Email verification and password reset tokens are stored only as hashes
+const hashToken = token => crypto.createHash('sha256').update(token).digest('hex');
+
+/**
+ * Load the user an emailed token was issued to
+ * @param {Object} db - Database connection
+ * @param {string} token - Token from the email link
+ * @param {string} action - Expected 'action' claim
+ * @param {string} field - User doc key holding the token hash
+ * @returns {Object|null} - Full user doc (includes passwordHash), or null if the token was
+ *   already used or superseded
+ * @throws {JsonWebTokenError|TokenExpiredError} - Bad signature or expired
+ */
+const findByActionToken = async (db, token, action, field) => {
+    const decoded = jwt.verify(token, config.jwt.secret);
+    if (!decoded.userId || decoded.action !== action) return null;
+
+    const user = await db.getDocumentById(decoded.userId);
+    return user?.[field]?.tokenHash === hashToken(token) ? user : null;
+};
 
 /**
  * Service for user login
@@ -211,7 +233,7 @@ const registerUser = async (username, email, password) => {
 
     // Store verification token
     await userManager.setVerificationToken(user._id, {
-        token: verificationToken,
+        tokenHash: hashToken(verificationToken),
         createdAt: new Date().toISOString(),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() // 24 hours
     });
@@ -240,34 +262,18 @@ const registerUser = async (username, email, password) => {
  */
 const verifyEmail = async (token) => {
     try {
-        // Verify token
-        const decoded = jwt.verify(token, config.jwt.secret);
+        const { db } = await userDb();
 
-        if (!decoded.userId || decoded.action !== 'verify_email') {
-            throw new Error('Token di verifica non valido.');
-        }
-
-        // Initialize DB connection
-        const { userManager } = await userDb();
-
-        // Find user by verification token
-        const user = await userManager.findUserByVerificationToken(token);
-
+        const user = await findByActionToken(db, token, 'verify_email', 'verificationToken');
         if (!user) {
             throw new Error('Token di verifica non valido o scaduto.');
         }
 
-        // Check if token is expired
-        const tokenData = user.verificationToken;
-        if (new Date(tokenData.expiresAt) < new Date()) {
-            throw new Error('Token di verifica scaduto.');
-        }
-
-        // Update user status
-        await userManager.updateUser(user.email, { isVerified: true });
-
-        // Clear verification token
-        await userManager.clearVerificationToken(user._id);
+        // one write: verify and consume the token (throws on failure)
+        user.isVerified = true;
+        user.verificationToken = null;
+        user.updatedAt = new Date().toISOString();
+        await db.db.insert(user);
 
         return true;
     } catch (error) {
@@ -302,7 +308,7 @@ const resendVerificationEmail = async (email) => {
 
     // Store verification token
     await userManager.setVerificationToken(user._id, {
-        token: verificationToken,
+        tokenHash: hashToken(verificationToken),
         createdAt: new Date().toISOString(),
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() // 24 hours
     });
@@ -351,10 +357,9 @@ const sendPasswordResetEmail = async (email) => {
 
     // Store reset token
     await userManager.setPasswordResetToken(user._id, {
-        token: resetToken,
+        tokenHash: hashToken(resetToken),
         createdAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(), // 1 hour
-        isUsed: false
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() // 1 hour
     });
 
     // Send password reset email
@@ -380,26 +385,9 @@ const sendPasswordResetEmail = async (email) => {
  */
 const resetPasswordVerifyToken = async (token) => {
     try {
-        // Verify token
-        const decoded = jwt.verify(token, config.jwt.secret);
+        const { db } = await userDb();
 
-        if (!decoded.userId || decoded.action !== 'reset_password') {
-            throw new Error('Reset token non valido.');
-        }
-
-        // Initialize DB connection
-        const { userManager } = await userDb();
-
-        // Find user by reset token
-        const user = await userManager.findUserByPasswordResetToken(token);
-
-        if (!user) {
-            throw new Error('Reset token non valido o scaduto.');
-        }
-
-        // Check if token is expired or used
-        const tokenData = user.passwordResetToken;
-        if (new Date(tokenData.expiresAt) < new Date() || tokenData.isUsed) {
+        if (!await findByActionToken(db, token, 'reset_password', 'passwordResetToken')) {
             throw new Error('Reset token non valido o scaduto.');
         }
 
@@ -419,38 +407,20 @@ const resetPasswordVerifyToken = async (token) => {
  */
 const resetPassword = async (token, newPassword) => {
     try {
-        // Verify token
-        const decoded = jwt.verify(token, config.jwt.secret);
+        const { db, sessionStore } = await userDb();
 
-        if (!decoded.userId || decoded.action !== 'reset_password') {
-            throw new Error('Invalid reset token');
-        }
-
-        // Initialize DB connection
-        const { userManager, sessionStore } = await userDb();
-
-        // Find user by reset token
-        const user = await userManager.findUserByPasswordResetToken(token);
-
+        const user = await findByActionToken(db, token, 'reset_password', 'passwordResetToken');
         if (!user) {
             throw new Error('Reset token non valido o scaduto.');
         }
 
-        // Check if token is expired or used
-        const tokenData = user.passwordResetToken;
-        if (new Date(tokenData.expiresAt) < new Date() || tokenData.isUsed) {
-            throw new Error('Reset token non valido o scaduto.');
-        }
-
-        // Hash new password
+        // one write: change the password and consume the token. Throws on failure,
+        // including a 409 if the same token is being used concurrently
         const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(newPassword, salt);
-
-        // Update password
-        await userManager.updateUser(user.email, { passwordHash: hashedPassword });
-
-        // Mark token as used
-        await userManager.markPasswordResetTokenUsed(user._id);
+        user.passwordHash = await bcrypt.hash(newPassword, salt);
+        user.passwordResetToken = null;
+        user.updatedAt = new Date().toISOString();
+        await db.db.insert(user);
 
         // Revoke all existing sessions for security
         await sessionStore.revokeAllForUser(user._id);

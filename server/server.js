@@ -52,6 +52,9 @@ app.use(helmet());
 app.set('trust proxy', 'loopback');
 
 // Logging middleware early to capture all requests
+// Keep emailed verification/reset tokens out of the access log
+morgan.token('url', (req) =>
+  (req.originalUrl || req.url).replace(/([?&]token=)[^&]*/gi, '$1[redacted]'));
 app.use(morgan('[:date[iso]] - :remote-addr  ":method :url HTTP/:http-version" :status :res[content-length] ":referrer" ":user-agent"'));
 
 // Parse JSON bodies

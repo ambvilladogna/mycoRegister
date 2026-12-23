@@ -10,16 +10,6 @@ const log = require('../utils/logger');
 const createUserManager = (db) => {
   const SALT_ROUNDS = 10;
 
-  /**
-   * Check if a token is expired
-   * @param {Object} tokenData - Token data with expiresAt field
-   * @returns {boolean} - True if token is expired, false otherwise
-   */
-  const isTokenExpired = (tokenData) => {
-    if (!tokenData || !tokenData.expiresAt) return true;
-    return new Date(tokenData.expiresAt) < new Date();
-  };
-
   return {
     /**
      * Create a new user
@@ -276,51 +266,6 @@ const createUserManager = (db) => {
     },
 
     /**
-     * Get verification token for a user
-     * @param {string} email - User's email
-     * @returns {Object|null} - Verification token data or null
-     */
-    async getVerificationToken(email) {
-      try {
-        const id = `user:${email}`;
-        const user = await db.getDocumentById(id);
-        if (!user || !user.verificationToken) return null;
-
-        // Check if token is expired
-        if (isTokenExpired(user.verificationToken)) return null;
-
-        return user.verificationToken;
-      } catch (error) {
-        log.error(`Error getting verification token: ${error.message}`);
-        return null;
-      }
-    },
-
-    /**
-     * Clear verification token and mark user as verified
-     * @param {string} email - User's email
-     * @returns {boolean} - True if successful, false otherwise
-     */
-    async clearVerificationToken(id) {
-      try {
-        const user = await db.getDocumentById(id);
-        if (!user) return false;
-
-        // Clear token and mark as verified
-        user.verificationToken = null;
-        user.isVerified = true;
-        user.updatedAt = new Date().toISOString();
-
-        // Save updated user
-        await db.db.insert(user);
-        return true;
-      } catch (error) {
-        log.error(`Error clearing verification token: ${error.message}`);
-        return false;
-      }
-    },
-
-    /**
      * Store a password reset token for a user
      * @param {string} email - User's email
      * @param {number} expiresInHours - Hours until token expires (default: 1)
@@ -340,121 +285,6 @@ const createUserManager = (db) => {
         return tokenData;
       } catch (error) {
         log.error(`Error setting password reset token: ${error.message}`);
-        return null;
-      }
-    },
-
-    /**
-     * Get password reset token for a user
-     * @param {string} email - User's email
-     * @returns {Object|null} - Password reset token data or null
-     */
-    async getPasswordResetToken(email) {
-      try {
-        const id = `user:${email}`;
-        const user = await db.getDocumentById(id);
-        if (!user || !user.passwordResetToken) return null;
-
-        // Check if token is expired or used
-        if (isTokenExpired(user.passwordResetToken) || user.passwordResetToken.isUsed) {
-          return null;
-        }
-
-        return user.passwordResetToken;
-      } catch (error) {
-        log.error(`Error getting password reset token: ${error.message}`);
-        return null;
-      }
-    },
-
-    /**
-     * Mark password reset token as used
-     * @param {string} email - User's email
-     * @returns {boolean} - True if successful, false otherwise
-     */
-    async markPasswordResetTokenUsed(id) {
-      try {
-        const user = await db.getDocumentById(id);
-        if (!user || !user.passwordResetToken) return false;
-
-        // Mark token as used
-        user.passwordResetToken.isUsed = true;
-        user.updatedAt = new Date().toISOString();
-
-        // Save updated user
-        await db.db.insert(user);
-        return true;
-      } catch (error) {
-        log.error(`Error marking password reset token as used: ${error.message}`);
-        return false;
-      }
-    },
-
-    /**
-     * Find a user by verification token
-     * @param {string} token - Verification token to look for
-     * @returns {Object|null} - User document or null if not found
-     */
-    async findUserByVerificationToken(token) {
-      try {
-        const result = await db.db.find({
-          selector: {
-            type: 'user'
-          }
-        });
-
-        for (const user of result.docs) {
-          if (!user.verificationToken) continue;
-
-          // Check if token matches and isn't expired
-          if (
-            user.verificationToken.token === token &&
-            !isTokenExpired(user.verificationToken)
-          ) {
-            // Omit password hash
-            const { passwordHash, ...userWithoutPassword } = user;
-            return userWithoutPassword;
-          }
-        }
-
-        return null;
-      } catch (error) {
-        log.error(`Error finding user by verification token: ${error.message}`);
-        return null;
-      }
-    },
-
-    /**
-     * Find a user by password reset token
-     * @param {string} token - Password reset token to look for
-     * @returns {Object|null} - User document or null if not found
-     */
-    async findUserByPasswordResetToken(token) {
-      try {
-        const result = await db.db.find({
-          selector: {
-            type: 'user'
-          }
-        });
-
-        for (const user of result.docs) {
-          if (!user.passwordResetToken) continue;
-
-          // Check if token matches, isn't expired, and hasn't been used
-          if (
-            user.passwordResetToken.token === token &&
-            !isTokenExpired(user.passwordResetToken) &&
-            !user.passwordResetToken.isUsed
-          ) {
-            // Omit password hash
-            const { passwordHash, ...userWithoutPassword } = user;
-            return userWithoutPassword;
-          }
-        }
-
-        return null;
-      } catch (error) {
-        log.error(`Error finding user by password reset token: ${error.message}`);
         return null;
       }
     }
