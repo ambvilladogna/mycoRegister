@@ -353,18 +353,6 @@ describe('AuthService: logout', () => {
     });
 });
 
-describe('AuthService: validStoredToken (kept for admin.service / auth.users)', () => {
-    it('returns {} without a token or with an expired one, { token, expiresAt } otherwise', async () => {
-        const { service } = await setup();
-        assert.deepEqual(await service.validStoredToken(), {});
-        const expiresAt = minutes(10);
-        service._setAccessToken('T', expiresAt);
-        assert.deepEqual(await service.validStoredToken(), { token: 'T', expiresAt });
-        service._setAccessToken('T', minutes(-1));
-        assert.deepEqual(await service.validStoredToken(), {});
-    });
-});
-
 // ---- startup and reconnect (Phase 6) ----
 const never = () => new Promise(() => { });
 

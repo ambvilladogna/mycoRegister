@@ -22,6 +22,7 @@ const cookieParser = require('cookie-parser');
 const { makeFakeCouch, couchError } = require('./helpers/fakeCouch');
 const { createUserManager } = require('../server/db/userManager');
 const { createSessionStore } = require('../server/db/sessionStore');
+const crypto = require('node:crypto');
 
 const fake = makeFakeCouch();
 const userManager = createUserManager(fake);
@@ -315,7 +316,7 @@ describe('auth endpoints (cookie sessions)', () => {
 
             const resetToken = generateToken({ userId: 'user:a@x.it', action: 'reset_password', typ: 'reset_password' }, 3600);
             await userManager.setPasswordResetToken('user:a@x.it', {
-                token: resetToken, createdAt: new Date().toISOString(),
+                tokenHash: crypto.createHash('sha256').update(resetToken).digest('hex'),
                 expiresAt: new Date(Date.now() + 3600e3).toISOString(), isUsed: false
             });
             await authService.resetPassword(resetToken, 'NewPassw0rd!');
