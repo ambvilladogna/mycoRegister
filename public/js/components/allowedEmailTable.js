@@ -18,8 +18,8 @@ const editAllowedEmailModal = {
                     <input type="email" id="allowedEmail" name="allowed-email" value="${email}" required>
                   </div>
                   <div class="form-group">
-                    <label for="notes">Notes:</label>
-                    <input type="text" id="notes" name="notes" value="${notes}" required>
+                    <label for="emailNotes">Notes:</label>
+                    <input type="text" id="emailNotes" name="notes" value="${notes}" required>
                   </div>
                   <div class="btnColumn">
                       <button type="submit" class="btn primary maxWidth">Salva</button>
@@ -35,7 +35,7 @@ const editAllowedEmailModal = {
           submitBtn.addEventListener('click', async (event) => {
             event.preventDefault();
             const newEmail = modalBody.querySelector('#allowedEmail').value.trim();
-            const notes = modalBody.querySelector('#notes').value.trim();
+            const notes = modalBody.querySelector('#emailNotes').value.trim();
             const messageDiv = modalBody.querySelector('#modal-message');
             messageDiv.textContent = '';
             messageDiv.className = 'modal-error';
