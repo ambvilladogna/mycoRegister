@@ -224,6 +224,14 @@ const createSessionStore = (db, { ttlSeconds, now = () => Date.now() } = {}) => 
     },
 
     /**
+     * Revoke every session of every user
+     * @returns {number} - Number of sessions deleted by this call
+     */
+    async revokeAll() {
+      return deleteMatching({ type: 'session' });
+    },
+
+    /**
      * Delete expired sessions
      * @returns {number} - Number of sessions deleted by this call
      */

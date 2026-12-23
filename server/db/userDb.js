@@ -79,7 +79,6 @@ const cleanupExpiredTokens = async (db) => {
   const now = Date.now();
   const results = {
     usersProcessed: 0,
-    sessionsRemoved: 0,
     verificationTokensRemoved: 0,
     passwordResetTokensRemoved: 0
   };
@@ -98,20 +97,6 @@ const cleanupExpiredTokens = async (db) => {
     // Process each user
     for (const user of users) {
       let hasUpdates = false;
-
-      // Clean up sessions with expired tokens
-      if (Array.isArray(user.sessions) && user.sessions.length > 0) {
-        const originalLength = user.sessions.length;
-        user.sessions = user.sessions.filter(session => {
-          // Keep sessions that don't have an expiration or haven't expired yet
-          return !session.expiresAt || new Date(session.expiresAt).getTime() > now;
-        });
-
-        if (user.sessions.length < originalLength) {
-          results.sessionsRemoved += (originalLength - user.sessions.length);
-          hasUpdates = true;
-        }
-      }
 
       // Clean up verification token if expired
       if (user.verificationToken && user.verificationToken.expiresAt && new Date(user.verificationToken.expiresAt).getTime() < now) {
