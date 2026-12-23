@@ -98,13 +98,6 @@ class AuthService {
 
                 console.log(`AUTH: Safe fallback to offline mode from ${context} - user remains authenticated`);
 
-                // Dispatch a specific event so other parts of the app know this was a fallback
-                this.authEvents.dispatch('auth:fallback-offline', {
-                    context,
-                    reason: error?.message || 'Network issue',
-                    maintainedAuthentication: true
-                });
-
                 return true; // Successfully fell back to offline
             } else {
                 // No valid session - genuinely need to unauthenticate
@@ -113,12 +106,6 @@ class AuthService {
                 await this.clearSession();
 
                 console.log(`AUTH: Safe fallback from ${context} - no valid session, user unauthenticated`);
-
-                this.authEvents.dispatch('auth:fallback-offline', {
-                    context,
-                    reason: error?.message || 'No valid session',
-                    maintainedAuthentication: false
-                });
 
                 return false; // Had to log user out
             }
@@ -326,9 +313,6 @@ class AuthService {
             return this._refreshingTokenPromise;
         }
 
-        // Dispatch refresh start event
-        this.authEvents.dispatch('auth:refresh-start');
-
         this._refreshingToken = true;
         const epoch = this._epoch;
         const stale = () => epoch !== this._epoch;
@@ -339,14 +323,10 @@ class AuthService {
                 if (!session) {
                     this.emitUnAuthenticated();
                     this.emitSyncOffline();
-                    this.authEvents.dispatch('auth:refresh-failed', {
-                        reason: 'Nessuna sessione valida disponibile'
-                    });
                     console.log('Refreshing token: No valid session found, user is unauthenticated');
                     return false;
                 }
                 if (this._isExpired(session)) {
-                    this.authEvents.dispatch('auth:refresh-failed', { reason: 'Sessione scaduta' });
                     await this.requireNewLogin('session-expired');
                     console.log('Refreshing token: session expired, user is unauthenticated');
                     return false;
@@ -374,9 +354,6 @@ class AuthService {
                     // the server no longer accepts the session (revoked, expired, account deleted)
                     this.emitUnAuthenticated();
                     this.emitSyncOffline();
-                    this.authEvents.dispatch('auth:refresh-failed', {
-                        reason: 'Sessione non più valida sul server'
-                    });
                     await this.clearSession();
                     this.requestLogin('refresh-rejected');
                     console.log('Refreshing token: session rejected by the server, user is unauthenticated');
@@ -400,10 +377,7 @@ class AuthService {
                 // (rebuilds the remote DB and restarts sync): SYNC_ONLINE only on a transition
                 const wasSyncOnline = this.syncOnline;
                 // Notify that we've successfully refreshed
-                this.authEvents.dispatch('auth:refresh-success', {
-                    token: token,
-                    expiresIn: expiresAt
-                });
+                this.authEvents.dispatch('auth:refresh-success');
                 this.emitAuthenticated();
                 if (!wasSyncOnline) {
                     this.emitSyncOnline();
@@ -447,8 +421,6 @@ class AuthService {
 
     // Handle login form submission
     async handleLogin(username, password) {
-        // Dispatch login start event
-        this.authEvents.dispatch('auth:login-start', { username });
 
         try {
             // Check if online first
@@ -524,8 +496,6 @@ class AuthService {
 
     // Handle logout
     async handleLogout() {
-        // Dispatch logout start event
-        this.authEvents.dispatch('auth:logout-start');
         // a refresh answering while the logout request runs is already stale
         this._epoch++;
 
@@ -546,7 +516,6 @@ class AuthService {
                 }
             }
 
-            this.authEvents.dispatch('auth:logout-success');
             this.emitUnAuthenticated();
             this.emitSyncOffline();
             // Clear session and tokens regardless of API call success
@@ -555,7 +524,6 @@ class AuthService {
             return true;
         } catch (error) {
             console.error('Logout error:', error);
-            this.authEvents.dispatch('auth:error', { error: error.message });
 
             // If offline, or whatever, still clear local auth state
             this.emitUnAuthenticated();
@@ -563,7 +531,6 @@ class AuthService {
             // Clear session and tokens regardless of API call success
             await this.clearSession();
             // Locally the user is logged out
-            this.authEvents.dispatch('auth:logout-success');
 
             return false;
         }
@@ -634,8 +601,6 @@ class AuthService {
     }
 
     async passwordReset(email) {
-        // Dispatch logout start event
-        this.authEvents.dispatch('auth:password-reset-start');
 
         try {
             // Only attempt to contact server if online

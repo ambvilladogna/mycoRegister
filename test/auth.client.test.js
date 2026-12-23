@@ -138,12 +138,12 @@ describe('AuthService: login', () => {
         assert.deepEqual(Object.keys(session).sort(), ['email', 'expiresAt', 'remoteDbName', 'role', 'username'].sort());
         assert.equal(session.remoteDbName, 'mycoregister');
         assert.equal(await service.getToken(), 'tok_login_1');
-        assert.deepEqual(types(), ['auth:login-start', 'auth:login-success', 'auth:authenticated', 'auth:sync-online']);
+        assert.deepEqual(types(), ['auth:login-success', 'auth:authenticated', 'auth:sync-online']);
     });
     it('the token is readable before login-success / authenticated / sync-online are dispatched', async () => {
         const { service, log } = await setup({ handler: loginHandler });
         await service.handleLogin('anna', 'pw', false);
-        for (const event of log.filter(e => e.type !== 'auth:login-start')) assert.equal(event.token, 'tok_login_1', event.type);
+        for (const event of log) assert.equal(event.token, 'tok_login_1', event.type);
     });
     it('session expiry: 90 days when remembered (IndexedDB)', async () => {
         let c = await setup({ handler: loginHandler });
@@ -182,22 +182,22 @@ describe('AuthService: refreshTokenSilently', () => {
         const { service, log, types } = await setup({ handler: ok, session: storedSession() });
         service.syncOnline = false;
         await service.refreshTokenSilently();
-        assert.deepEqual(types(), ['auth:refresh-start', 'auth:refresh-success', 'auth:authenticated', 'auth:sync-online']);
-        for (const event of log.filter(e => e.type !== 'auth:refresh-start')) assert.equal(event.token, 'T2', event.type);
+        assert.deepEqual(types(), ['auth:refresh-success', 'auth:authenticated', 'auth:sync-online']);
+        for (const event of log) assert.equal(event.token, 'T2', event.type);
     });
     it('emits sync-online only on an offline -> online transition', async () => {
         let c = await setup({ handler: ok, session: storedSession() });
         c.service.syncOnline = true;
         await c.service.refreshTokenSilently();
         assert.ok(!c.types().includes('auth:sync-online'));
-        assert.deepEqual(c.types(), ['auth:refresh-start', 'auth:refresh-success', 'auth:authenticated']);
+        assert.deepEqual(c.types(), ['auth:refresh-success', 'auth:authenticated']);
     });
-    it('401: unauthenticated, sync-offline, refresh-failed (in this order) and everything cleared', async () => {
+    it('401: unauthenticated, sync-offline, needs-login (in this order) and everything cleared', async () => {
         const { service, types, authStorage } = await setup({ handler: () => ({ status: 401, body: {} }), session: storedSession() });
         service._setAccessToken('OLD', minutes(10));
         service.userAuthenticated = true;
         assert.equal(await service.refreshTokenSilently(), false);
-        assert.deepEqual(types(), ['auth:refresh-start', 'auth:unauthenticated', 'auth:sync-offline', 'auth:refresh-failed', 'auth:needs-login']);
+        assert.deepEqual(types(), ['auth:unauthenticated', 'auth:sync-offline', 'auth:needs-login']);
         assert.equal(service.getLoginRequiredReason(), 'refresh-rejected');
         assert.equal(await authStorage.load(), null);
         assert.equal(await service.getToken(), null);
@@ -212,8 +212,7 @@ describe('AuthService: refreshTokenSilently', () => {
             const { service, types, authStorage } = await setup({ handler, session: storedSession() });
             assert.equal(await service.refreshTokenSilently(), false);
             assert.ok(!types().includes('auth:unauthenticated'));
-            assert.ok(!types().includes('auth:refresh-failed'));
-            assert.deepEqual(types(), ['auth:refresh-start', 'auth:authenticated', 'auth:sync-offline']);
+            assert.deepEqual(types(), ['auth:authenticated', 'auth:sync-offline']);
             assert.equal(service.isAuthenticated(), true);
             assert.equal(service.isSyncOnline(), false);
             assert.equal((await authStorage.load()).username, 'anna');
@@ -228,12 +227,10 @@ describe('AuthService: refreshTokenSilently', () => {
     it('without a valid session, or with an expired one, it does not call the server', async () => {
         let c = await setup({});
         assert.equal(await c.service.refreshTokenSilently(), false);
-        assert.ok(c.types().includes('auth:refresh-failed'));
         assert.equal(c.calls.length, 0);
 
         c = await setup({ session: storedSession({ expiresAt: minutes(-1) }) });
         assert.equal(await c.service.refreshTokenSilently(), false);
-        assert.ok(c.types().includes('auth:refresh-failed'));
         assert.equal(c.service.getLoginRequiredReason(), 'session-expired');
         assert.equal(await c.authStorage.load(), null);
         assert.equal(c.calls.length, 0);
@@ -280,7 +277,6 @@ describe('AuthService: authFetch', () => {
         const response = await service.authFetch('/api/auth/me');
         assert.equal(response.status, 401);
         assert.deepEqual(urls(calls), ['GET /me', 'POST /refresh-token']);
-        assert.ok(types().includes('auth:refresh-failed'));
     });
     it('a 401 on the retry is returned without a second refresh', async () => {
         const { service, calls } = await prepare({ handler: router({ refresh: () => ({ status: 200, body: refreshBody('OLD') }) }) });
@@ -327,7 +323,7 @@ describe('AuthService: logout', () => {
         assert.equal(await authStorage.load(), null);
         assert.equal(await service.getToken(), null);
         assert.equal(service.isAuthenticated(), false);
-        assert.deepEqual(types(), ['auth:logout-start', 'auth:logout-success', 'auth:unauthenticated', 'auth:sync-offline']);
+        assert.deepEqual(types(), ['auth:unauthenticated', 'auth:sync-offline']);
     });
     it('works with no token in memory at all (e.g. right after a reload)', async () => {
         const { service, calls } = await setup({ handler: logoutOk, session: storedSession() });
@@ -343,7 +339,6 @@ describe('AuthService: logout', () => {
         const { service, authStorage, types } = await setup({ handler: () => { throw new TypeError('Failed to fetch'); }, session: storedSession() });
         assert.equal(await service.handleLogout(), false);
         assert.equal(await authStorage.load(), null);
-        assert.ok(types().includes('auth:logout-success'));
     });
     it('offline: no request, local logout', async () => {
         const { service, calls, authStorage } = await setup({ online: false, session: storedSession() });
@@ -378,7 +373,7 @@ describe('AuthService: cold start', () => {
         assert.equal(service.isSyncOnline(), false);
         assert.equal(await service.getToken(), null);
         assert.deepEqual(urls(calls), ['POST /refresh-token']);
-        assert.deepEqual(types(), ['auth:authenticated', 'auth:sync-offline', 'auth:refresh-start']);
+        assert.deepEqual(types(), ['auth:authenticated', 'auth:sync-offline']);
     });
     it('the background refresh then brings sync online (token first, then sync-online)', async () => {
         const { service, calls, log, types } = await start({ session: storedSession(), handler: () => ({ status: 200, body: refreshBody('T9') }) });
@@ -386,7 +381,7 @@ describe('AuthService: cold start', () => {
         assert.equal(calls[0].body, '{}');
         assert.equal(service.isSyncOnline(), true);
         assert.equal(await service.getToken(), 'T9');
-        assert.deepEqual(types(), ['auth:authenticated', 'auth:sync-offline', 'auth:refresh-start', 'auth:refresh-success', 'auth:authenticated', 'auth:sync-online']);
+        assert.deepEqual(types(), ['auth:authenticated', 'auth:sync-offline', 'auth:refresh-success', 'auth:authenticated', 'auth:sync-online']);
         assert.equal(log.filter(e => e.type === 'auth:sync-online').length, 1);
     });
     it('a hanging refresh times out: still authenticated (offline), session kept', async () => {

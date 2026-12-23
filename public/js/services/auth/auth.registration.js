@@ -10,7 +10,6 @@ class AuthRegistration {
 
     async handleRegistration(name, email, password) {
         // Dispatch logout start event
-        this.authEvents.dispatch('auth:registration-start');
 
         try {
             // Only attempt to contact server if online

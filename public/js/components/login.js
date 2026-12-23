@@ -103,8 +103,6 @@ class LoginComponent {
     this.authEvents.on(this.authEvents.eventTypes.LOGIN_FAILED, async (payload) => {
       this.loginFail(payload.detail);
     });
-    this.authEvents.on(this.authEvents.eventTypes.LOGOUT_SUCCESS, async () => {
-    });
     this.authEvents.on(this.authEvents.eventTypes.PASSWORD_RESET_SUCCESS, async (payload) => {
       this.showMessage(payload.detail.message, 'success');
     });
