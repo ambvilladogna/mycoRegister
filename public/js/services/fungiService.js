@@ -1,6 +1,14 @@
 // Fungi samples and taxon names: the only module that knows the document shapes and queries
 
 const NO_LIMIT = 4294967295; // PouchDB 9 default is 25; limit is a uint32
+const TEXT_FIELDS = ['taxonGenus', 'taxonSpecies', 'authority', 'collector', 'locality', 'localityElevation',
+  'localityCoordinates', 'habitat', 'notes', 'determiner', 'exsiccataCode'];
+// Italian month names and their abbreviations
+const MONTHS = {
+  gennaio: 1, gen: 1, febbraio: 2, feb: 2, marzo: 3, mar: 3, aprile: 4, apr: 4,
+  maggio: 5, mag: 5, giugno: 6, giu: 6, luglio: 7, lug: 7, agosto: 8, ago: 8,
+  settembre: 9, set: 9, ottobre: 10, ott: 10, novembre: 11, nov: 11, dicembre: 12, dic: 12
+};
 const NOT_EDITABLE = ['_id', 'type', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'];
 
 class FungiService {
@@ -62,175 +70,47 @@ class FungiService {
     return [...new Set(samples.map(sample => sample[key]).filter(Boolean))];
   }
 
-  // Search fungi samples by keyword with advanced token parsing
-  async search(sampleType, searchTerm, sortBy = 'collectionDate', sortOrder = 'desc') {
-    try {
-      // Build the search query (only date/type conditions)
-      const searchConditions = [];
-      const sort = [];
+  // Keyword search. 4-digit tokens are years, Italian month names are months, every other
+  // token must appear (case-insensitive, as plain text) in at least one field.
+  // sampleType 'census' searches the census instead of the samples.
+  async search(sampleType, searchTerm = '', sortBy = 'collectionDate', sortOrder = 'desc') {
+    const census = sampleType === 'census';
+    const conditions = census
+      ? [{ type: 'census' }, { taxonGenus: { $exists: true } }, { taxonSpecies: { $exists: true } }]
+      : [{ type: 'fungiSample' }, { sampleType }];
 
-      // Add base type condition
-      if (sampleType === 'census') {
-        searchConditions.push({ type: sampleType });
-        searchConditions.push({ taxonGenus: { "$exists": true } });
-        searchConditions.push({ taxonSpecies: { "$exists": true } });
-        sort.push({ type: `${sortOrder}` });
-        sort.push({ taxonGenus: `${sortOrder}` });
-        sort.push({ taxonSpecies: `${sortOrder}` });
-      } else {
-        searchConditions.push({ type: 'fungiSample' });
-        searchConditions.push({ sampleType: sampleType });
-        searchConditions.push({ [sortBy]: { "$exists": true } });
-        sort.push({ type: `${sortOrder}` });
-        sort.push({ sampleType: `${sortOrder}` });
-        sort.push({ [sortBy]: `${sortOrder}` });
-      }
-
-      let textTokens = [];
-
-      if (searchTerm && searchTerm.trim() !== '') {
-        // Split search term into tokens
-        const tokens = searchTerm.toLowerCase().trim().split(/\s+/);
-
-        // Italian months mapping
-        const monthsMap = {
-          'gennaio': 1, 'gen': 1,
-          'febbraio': 2, 'feb': 2,
-          'marzo': 3, 'mar': 3,
-          'aprile': 4, 'apr': 4,
-          'maggio': 5, 'mag': 5,
-          'giugno': 6, 'giu': 6,
-          'luglio': 7, 'lug': 7,
-          'agosto': 8, 'ago': 8,
-          'settembre': 9, 'set': 9,
-          'ottobre': 10, 'ott': 10,
-          'novembre': 11, 'nov': 11,
-          'dicembre': 12, 'dic': 12
-        };
-
-        // Parse tokens into categories
-        const parsedTokens = {
-          years: [],
-          months: [],
-          textTokens: []
-        };
-
-        tokens.forEach(token => {
-          // Check for year (4-digit number between reasonable range)
-          if (/^\d{4}$/.test(token)) {
-            const year = parseInt(token);
-            if (year >= 1900 && year <= 2100) {
-              parsedTokens.years.push(year);
-              return;
-            }
-          }
-
-          // Check for month
-          if (monthsMap[token]) {
-            parsedTokens.months.push(monthsMap[token]);
-            return;
-          }
-
-          // Everything else is a text token
-          parsedTokens.textTokens.push(token);
-        });
-
-        // Handle year filtering
-        if (parsedTokens.years.length > 0) {
-          const yearConditions = parsedTokens.years.map(year => ({
-            collectionDate: {
-              $gte: `${year}-01-01`,
-              $lt: `${year + 1}-01-01`
-            }
-          }));
-
-          if (yearConditions.length === 1) {
-            searchConditions.push(yearConditions[0]);
-          } else {
-            searchConditions.push({ $or: yearConditions });
-          }
-        }
-
-        // Handle month filtering
-        if (parsedTokens.months.length > 0) {
-          const monthConditions = parsedTokens.months.map(month => {
-            // Create regex for matching month in ISO date format (YYYY-MM-DD)
-            const monthStr = month.toString().padStart(2, '0');
-            return {
-              collectionDate: { $regex: RegExp(`-${monthStr}-`, 'i') }
-            };
-          });
-
-          if (monthConditions.length === 1) {
-            searchConditions.push(monthConditions[0]);
-          } else {
-            searchConditions.push({ $or: monthConditions });
-          }
-        }
-
-        // Store text tokens for in-memory filtering
-        textTokens = parsedTokens.textTokens;
-      }
-
-      const selector = { $and: searchConditions };
-
-      // Query database with date/type conditions only
-      const result = await this._find({ selector });
-
-      if (result.warning) console.warn('Search warnings:', result.warning);
-
-      // Filter results in memory for text tokens
-      let filteredDocs = result.docs;
-
-      if (textTokens.length > 0) {
-        filteredDocs = result.docs.filter(doc => {
-          // Each token must match at least one field
-          return textTokens.every(token => {
-            const regex = new RegExp(token, 'i');
-            return (
-              (doc.taxonGenus && regex.test(doc.taxonGenus)) ||
-              (doc.taxonSpecies && regex.test(doc.taxonSpecies)) ||
-              (doc.authority && regex.test(doc.authority)) ||
-              (doc.collector && regex.test(doc.collector)) ||
-              (doc.locality && regex.test(doc.locality)) ||
-              (doc.localityElevation && regex.test(doc.localityElevation)) ||
-              (doc.localityCoordinates && regex.test(doc.localityCoordinates)) ||
-              (doc.habitat && regex.test(doc.habitat)) ||
-              (doc.notes && regex.test(doc.notes)) ||
-              (doc.determiner && regex.test(doc.determiner)) ||
-              (doc.exsiccataCode && regex.test(doc.exsiccataCode))
-            );
-          });
-        });
-      }
-
-      // sort in memory
-      const keys = sampleType === 'census' ? ['taxonGenus', 'taxonSpecies'] : [sortBy];
-      const dir = sortOrder === 'asc' ? 1 : -1;
-      filteredDocs.sort((a, b) => {
-        for (const k of keys) {
-          const x = String(a[k] ?? ''), y = String(b[k] ?? '');
-          if (x !== y) return x < y ? -dir : dir;
-        }
-        return 0;
-      });
-
-      // Apply pagination
-      const hasMore = filteredDocs.length > this.limit;
-      const docs = hasMore ? filteredDocs.slice(0, this.limit) : filteredDocs;
-      const totalCount = filteredDocs.length;
-
-      return {
-        docs: docs,
-        count: docs.length,
-        hasMore: hasMore,
-        totalCount: totalCount
-      };
-
-    } catch (err) {
-      console.error('Error searching fungi samples', err);
-      throw err;
+    const years = [], months = [], words = [];
+    for (const token of searchTerm.toLowerCase().split(/\s+/).filter(Boolean)) {
+      if (/^\d{4}$/.test(token) && token >= '1900' && token <= '2100') years.push(Number(token));
+      else if (Object.hasOwn(MONTHS, token)) months.push(MONTHS[token]);
+      else words.push(token);
     }
+    const anyOf = list => (list.length === 1 ? list[0] : { $or: list });
+    if (years.length) {
+      conditions.push(anyOf(years.map(year => (
+        { collectionDate: { $gte: `${year}-01-01`, $lt: `${year + 1}-01-01` } }))));
+    }
+    if (months.length) {
+      conditions.push(anyOf(months.map(month => (
+        { collectionDate: { $regex: new RegExp(`-${String(month).padStart(2, '0')}-`) } }))));
+    }
+
+    const result = await this._find({ selector: { $and: conditions } });
+    const found = result.docs.filter(doc => words.every(word =>
+      TEXT_FIELDS.some(field => doc[field] && String(doc[field]).toLowerCase().includes(word))));
+
+    const keys = census ? ['taxonGenus', 'taxonSpecies'] : [sortBy];
+    const dir = sortOrder === 'asc' ? 1 : -1;
+    found.sort((a, b) => {
+      for (const key of keys) {
+        const x = String(a[key] ?? ''), y = String(b[key] ?? '');
+        if (x !== y) return x < y ? -dir : dir;
+      }
+      return 0;
+    });
+
+    const docs = found.slice(0, this.limit);
+    return { docs, count: docs.length, hasMore: found.length > this.limit, totalCount: found.length };
   }
 
   // Get all unique genus

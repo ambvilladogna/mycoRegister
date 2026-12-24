@@ -1,0 +1,55 @@
+// public/js/services/fungiService.js: search and taxon names
+const { describe, it, before } = require('node:test');
+const assert = require('node:assert/strict');
+const { loadClientModule } = require('./helpers/fakeBrowser');
+
+let FungiService;
+before(async () => ({ FungiService } = await loadClientModule('services/fungiService.js')));
+
+// Returns every document of the requested type: enough for what is filtered in memory
+function fakeDb(docs) {
+    const listeners = [];
+    const db = {
+        docs, reads: 0, queries: [],
+        async find(query) {
+            db.queries.push(query);
+            const type = query.selector.type ?? query.selector.$and[0].type;
+            return { docs: docs.filter(doc => doc.type === type).map(doc => ({ ...doc })) };
+        },
+        async allDocs() { db.reads++; return { rows: docs.map(doc => ({ doc })) }; },
+        changes() { return { on: (event, fn) => listeners.push(fn) }; },
+        async post(doc) { docs.push({ _id: `n${docs.length}`, ...doc }); return { ok: true }; },
+        change() { listeners.forEach(fn => fn()); }
+    };
+    return db;
+}
+
+const census = (taxonGenus, taxonSpecies, over = {}) => ({
+    type: 'census', taxonGenus, taxonSpecies, authority: 'L.', year: 1753,
+    acceptedGenus: taxonGenus, acceptedSpecies: taxonSpecies, acceptedAuthority: 'L.', acceptedYear: 1753, ...over
+});
+const sample = (over = {}) => ({ type: 'fungiSample', sampleType: 'collected', taxonGenus: 'Amanita', taxonSpecies: 'muscaria', collectionDate: '2025-07-01', ...over });
+
+const service = (docs) => {
+    const db = fakeDb(docs);
+    const fungiService = new FungiService({
+        db,
+        authService: { getSessionInfo: async () => ({ email: 'a@x.it' }) },
+        fungiSampleModel: { allFields: ['_id', 'type', 'taxonGenus', 'taxonSpecies', 'collector'] }
+    });
+    return { db, fungiService };
+};
+
+describe('FungiService: search', () => {
+    it('treats the text as text, not as a regular expression', async () => {
+        const { fungiService } = service([sample({ notes: 'vicino (al ruscello)' }), sample({ notes: 'altro' })]);
+        assert.equal((await fungiService.search('collected', '(al')).count, 1);
+        assert.equal((await fungiService.search('collected', '.')).count, 0);
+    });
+    it('sorting by a column keeps the records that lack it, and asks for no $exists', async () => {
+        const { fungiService, db } = service([sample({ habitat: 'bosco' }), sample()]);
+        const result = await fungiService.search('collected', '', 'habitat', 'asc');
+        assert.equal(result.count, 2);
+        assert.doesNotMatch(JSON.stringify(db.queries), /\$exists/);
+    });
+});
