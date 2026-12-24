@@ -42,12 +42,7 @@ const Footer = {
           </div>
 
           <div class="connection-status">
-            <span id="sync-offline" class="sync-offline">
-              <span class="sync-offline-text"></span>
-            </span>
-            <span id="sync-status" class="sync-status">
-              <span class="status-text"></span>
-            </span>
+            <span id="sync-indicator" class="sync-indicator"></span>
             <span id="connection-indicator" class="online">Online</span>
             <button id="user-profile-btn" class="btn secondary">User Profile</button>
           </div>
@@ -59,8 +54,7 @@ const Footer = {
 
     // Initialize
     this.initConnectionStatus(connectionService);
-    this.initSyncStatus(dbService);
-    this.initSyncOffline(authService, authEvents);
+    this.initSyncIndicator(authService, authEvents, dbService);
     this.initUserProfileBtn(authService, authEvents, connectionService, dbService, fungiService);
   },
 
@@ -89,87 +83,59 @@ const Footer = {
     });
   },
 
-  initSyncStatus: async function (dbService) {
-    const syncStatus = document.getElementById('sync-status');
-    if (!syncStatus) return;
-    const statusText = syncStatus.querySelector('.status-text');
-    if (!statusText) return;
+  // One indicator for synchronisation, always drawn from the current state
+  initSyncIndicator: function (authService, authEvents, dbService) {
+    const indicator = document.getElementById('sync-indicator');
+    let progress = null; // percentage of the running download, when known
 
-    statusText.textContent = '';
-    syncStatus.classList.remove('active');
-
-    dbService.addEventListener('sync:state-changed', (event) => {
-      const { newState } = event.detail;
-      switch (newState) {
-        case 'change':
-          statusText.textContent = 'Sinc.';
-          syncStatus.classList.add('active');
-          break;
-        case 'error':
-          statusText.textContent = 'Err. sinc.';
-          syncStatus.classList.add('active');
-          break;
-        default:
-          statusText.textContent = '';
-          syncStatus.classList.remove('active');
-          break;
-      }
-    });
-
-    dbService.addEventListener('sync:change', (event) => {
-      const { info } = event.detail;
-      if (!info || !info.change) return;
-      if (info.direction === 'pull') {
-        statusText.textContent = `Sinc. ${Math.floor(info.change.docs_written / (info.change.docs_written + info.change.pending) * 100)}%`;
-      }
-    });
-  },
-
-  initSyncOffline: function (authService, authEvents) {
-    const syncOffline = document.getElementById('sync-offline');
-    if (!syncOffline) return;
-    const syncOfflineText = syncOffline.querySelector('.sync-offline-text');
-    if (!syncOfflineText) return;
-
-    syncOfflineText.textContent = 'Sinc.';
-    syncOffline.classList.toggle('sync-offline-line-through', true);
-    if (authService.isSyncOnline()) {
-      syncOffline.classList.remove('active');
-    } else {
+    const render = () => {
+      let text = '';
+      const offline = authService.isAuthenticated() && !authService.isSyncOnline();
       if (authService.isAuthenticated()) {
-        syncOffline.classList.add('active');
+        if (offline) text = 'Sinc.'; // struck through
+        else if (dbService.syncState === 'error') text = 'Err. sinc.';
+        else if (dbService.syncState === 'change') text = progress === null ? 'Sinc.' : `Sinc. ${progress}%`;
       }
+      indicator.textContent = text;
+      indicator.classList.toggle('active', text !== '');
+      indicator.classList.toggle('struck', offline);
+    };
+
+    const { AUTHENTICATED, UNAUTHENTICATED, SYNC_ONLINE, SYNC_OFFLINE } = authEvents.eventTypes;
+    for (const type of [AUTHENTICATED, UNAUTHENTICATED, SYNC_ONLINE, SYNC_OFFLINE]) {
+      authEvents.on(type, render);
     }
-    authEvents.on(authEvents.eventTypes.SYNC_OFFLINE, async () => {
-      if (authService.isAuthenticated()) {
-        syncOffline.classList.add('active');
-      }
+    dbService.addEventListener('sync:state-changed', () => {
+      if (dbService.syncState !== 'change') progress = null;
+      render();
     });
-    authEvents.on(authEvents.eventTypes.SYNC_ONLINE, async () => {
-      syncOffline.classList.remove('active');
+    dbService.addEventListener('sync:change', event => {
+      const { direction, change } = event.detail.info || {};
+      if (direction !== 'pull' || !change) return;
+      const total = change.docs_written + change.pending;
+      progress = total > 0 ? Math.floor(change.docs_written / total * 100) : null;
+      render();
     });
+    render();
   },
 
   initUserProfileBtn: function (authService, authEvents, connectionService, dbService, fungiService) {
-    const userProfileBtn = document.getElementById('user-profile-btn');
-    userProfileBtn.classList.toggle('hidden', true);
-    userProfileBtn.addEventListener('click', () => showUserProfile(authService, connectionService, dbService, fungiService));
+    const button = document.getElementById('user-profile-btn');
+    button.addEventListener('click', () => showUserProfile(authService, connectionService, dbService, fungiService));
 
-    if (authService.isAuthenticated()) {
-      authService.getSessionInfo().then(session => {
-        userProfileBtn.innerHTML = session.username;
-        userProfileBtn.classList.toggle('hidden', false);
-      });
-    }
-
-    authEvents.on(authEvents.eventTypes.AUTHENTICATED, async () => {
+    const showUser = async () => {
       const session = await authService.getSessionInfo();
-      userProfileBtn.innerHTML = session.username;
-      userProfileBtn.classList.toggle('hidden', false);
-    });
-    authEvents.on(authEvents.eventTypes.UNAUTHENTICATED, async () => {
-      userProfileBtn.classList.toggle('hidden', true);
-    });
+      // a logout may have happened while reading
+      if (!session || !authService.isAuthenticated()) return;
+      button.textContent = session.username;
+      button.classList.toggle('hidden', false);
+    };
+    const hideUser = () => button.classList.toggle('hidden', true);
+
+    hideUser();
+    authEvents.on(authEvents.eventTypes.AUTHENTICATED, showUser);
+    authEvents.on(authEvents.eventTypes.UNAUTHENTICATED, hideUser);
+    if (authService.isAuthenticated()) showUser();
   }
 };
 
