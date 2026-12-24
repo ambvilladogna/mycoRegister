@@ -1,6 +1,7 @@
 // List Species Modal component
 import L from 'leaflet';
 import ModalUtils from '../utils/modal.js';
+import { isCurrentName } from '../services/fungiService.js';
 
 const cssUrl = new URL('/css/species-report.css', window.location.origin).href;
 
@@ -71,37 +72,15 @@ const listSpeciesModal = {
   },
 
 
-  checkFirstWordsMatch: function (str1, str2) {
-    return str1.trim().split(' ')[0] === str2.trim();
-  },
-
   getDetails: async function (genus, species) {
-    try {
-      const result = await this.fungiService._find({
-        selector: {
-          type: 'census',
-          taxonGenus: genus,
-          taxonSpecies: species
-        }
-      });
-      let doc;
-      if (result.docs.length === 0) {
-        return {};
-      } else {
-        doc = result.docs[0];
-        if (doc.taxonGenus === doc.acceptedGenus && this.checkFirstWordsMatch(doc.taxonSpecies, doc.acceptedSpecies))
-          return { lineage: doc.lineage };
-        else
-          return {
-            currentName: `${doc.acceptedGenus} ${doc.acceptedSpecies}`,
-            currentAuth: `${doc.acceptedAuthority} ${doc.acceptedYear}`,
-            lineage: doc.lineage
-          };
-      }
-    } catch (error) {
-      console.error('Error fetching current name:', error);
-      throw error;
-    }
+    const doc = await this.fungiService.getCensusTaxon(genus, species);
+    if (!doc) return {};
+    if (isCurrentName(doc)) return { lineage: doc.lineage };
+    return {
+      currentName: `${doc.acceptedGenus} ${doc.acceptedSpecies}`,
+      currentAuth: `${doc.acceptedAuthority} ${doc.acceptedYear}`,
+      lineage: doc.lineage
+    };
   },
 
   extractUniqueSpecies: function (samples) {

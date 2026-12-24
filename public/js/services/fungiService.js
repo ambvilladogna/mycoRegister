@@ -11,12 +11,21 @@ const MONTHS = {
 };
 const NOT_EDITABLE = ['_id', 'type', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'];
 
+// Whether a census entry is filed under its accepted name (an infraspecific rank may follow)
+function isCurrentName(doc) {
+  return doc.taxonGenus === doc.acceptedGenus
+    && doc.taxonSpecies.trim().split(' ')[0] === doc.acceptedSpecies?.trim();
+}
+
 class FungiService {
   constructor(config) {
     this.authService = config.authService;
     this.db = config.db; // local PouchDB
     this.editableFields = config.fungiSampleModel.allFields.filter(field => !NOT_EDITABLE.includes(field));
     this.limit = 500; // Default limit for queries
+    this._cache = null;
+    // synced or locally edited documents invalidate what is held in memory
+    this.db.changes({ since: 'now', live: true }).on('change', () => { this._cache = null; });
   }
 
   _find(query) {
@@ -35,39 +44,38 @@ class FungiService {
 
   async create(fungiSample) {
     const session = await this.authService.getSessionInfo();
-    return this.db.post({
+    return this._written(await this.db.post({
       type: 'fungiSample',
       createdAt: new Date().toISOString(),
       createdBy: session.email || null,
       updatedAt: null,
       updatedBy: null,
       ...this._editableValues(fungiSample)
-    });
+    }));
   }
 
   async update(fungiSample) {
     const session = await this.authService.getSessionInfo();
     const doc = await this.db.get(fungiSample._id);
-    return this.db.put({
+    return this._written(await this.db.put({
       ...doc,
       ...this._editableValues(fungiSample),
       updatedAt: new Date().toISOString(),
       updatedBy: session.email || null
-    });
+    }));
   }
 
   async delete(fungiSampleId) {
-    return this.db.remove(await this.db.get(fungiSampleId));
+    return this._written(await this.db.remove(await this.db.get(fungiSampleId)));
+  }
+
+  _written(result) {
+    this._cache = null;
+    return result;
   }
 
   getById(fungiSampleId) {
     return this.db.get(fungiSampleId);
-  }
-
-  // Distinct non-empty values of a field across the samples
-  async getAllUniqueValues(key) {
-    const samples = await this.findSamples();
-    return [...new Set(samples.map(sample => sample[key]).filter(Boolean))];
   }
 
   // Keyword search. 4-digit tokens are years, Italian month names are months, every other
@@ -113,128 +121,73 @@ class FungiService {
     return { docs, count: docs.length, hasMore: found.length > this.limit, totalCount: found.length };
   }
 
-  // Get all unique genus
+  // --- taxon names and field values, served from memory -------------------------------
+  // A query per keystroke means a scan of the census each time: the database is read once
+  // and the result kept until something changes (local edit or sync).
+
+  _index() {
+    this._cache ??= this._readIndex().catch(error => {
+      this._cache = null; // do not keep a failure
+      throw error;
+    });
+    return this._cache;
+  }
+
+  async _readIndex() {
+    const { rows } = await this.db.allDocs({ include_docs: true });
+    const census = new Map();  // genus -> species -> census document
+    const used = new Map();    // genus -> species, as found in the samples
+    const samples = [];
+    for (const { doc } of rows) {
+      if (doc.type === 'fungiSample') samples.push(doc);
+      else if (doc.type !== 'census') continue;
+      const { taxonGenus: genus, taxonSpecies: species } = doc;
+      if (!genus) continue;
+      const taxa = doc.type === 'census' ? census : used;
+      if (!taxa.has(genus)) taxa.set(genus, new Map());
+      if (species && !taxa.get(genus).has(species)) taxa.get(genus).set(species, doc);
+    }
+    return { census, used, samples };
+  }
+
+  // Distinct non-empty values of a field across the samples
+  async getAllUniqueValues(key) {
+    const { samples } = await this._index();
+    return [...new Set(samples.map(sample => sample[key]).filter(Boolean))];
+  }
+
+  // Genera starting with val: from the census, from the samples if the census has none
   async getGenus(val) {
-    try {
-      val = val.charAt(0).toUpperCase() + val.slice(1).toLowerCase();
-      let result = await this._find({
-        selector: {
-          type: 'census',
-          taxonGenus: {
-            $exists: true,
-            $ne: '',
-            $gte: val,
-            $lt: val + '\ufff0'
-          }
-        },
-        fields: ['taxonGenus']
-      });
-      if (result.warning) console.warn('Search warnings:', result.warning);
-      // if no results found in census, check fungiSamples
-      if (result.docs.length === 0) {
-        result = await this._find({
-          selector: {
-            type: 'fungiSample',
-            taxonGenus: {
-              $exists: true,
-              $ne: '',
-              $gte: val,
-              $lt: val + '\ufff0'
-            }
-          },
-          fields: ['taxonGenus']
-        });
-        if (result.warning) console.warn('Search warnings:', result.warning);
-      }
-      return [...new Set(result.docs.map(sample => sample.taxonGenus).filter(Boolean))].sort();
-    } catch (error) {
-      console.error('Error fetching genus:', error);
-      throw error;
-    }
+    const prefix = val.charAt(0).toUpperCase() + val.slice(1).toLowerCase();
+    const { census, used } = await this._index();
+    const matching = taxa => [...taxa.keys()].filter(genus => genus.startsWith(prefix)).sort();
+    const found = matching(census);
+    return found.length ? found : matching(used);
   }
 
-  // Get all unique species
   async getSpecies(genus, val) {
-    try {
-      let result = await this._find({
-        selector: {
-          type: 'census',
-          taxonGenus: genus,
-          taxonSpecies: {
-            $exists: true,
-            $ne: '',
-            $gte: val,
-            $lt: val + '\ufff0'
-          }
-        },
-        fields: ['taxonSpecies']
-      });
-      if (result.warning) console.warn('Search warnings:', result.warning);
-      // if no results found in census, check fungiSamples
-      if (result.docs.length === 0) {
-        result = await this._find({
-          selector: {
-            type: 'fungiSample',
-            taxonGenus: genus,
-            taxonSpecies: {
-              $exists: true,
-              $ne: '',
-              $gte: val,
-              $lt: val + '\ufff0'
-            }
-          },
-          fields: ['taxonSpecies']
-        });
-        if (result.warning) console.warn('Search warnings:', result.warning);
-      }
-
-      return [...new Set(result.docs.map(sample => sample.taxonSpecies).filter(Boolean))].sort();
-    } catch (error) {
-      console.error('Error fetching species:', error);
-      throw error;
-    }
+    const { census, used } = await this._index();
+    const matching = taxa => [...(taxa.get(genus)?.keys() ?? [])].filter(species => species.startsWith(val)).sort();
+    const found = matching(census);
+    return found.length ? found : matching(used);
   }
 
-
-  checkFirstWordsMatch(str1, str2) {
-    return str1.trim().split(' ')[0] === str2.trim();
+  // The census document of a taxon (undefined if it is not in the census)
+  async getCensusTaxon(genus, species) {
+    const { census } = await this._index();
+    return census.get(genus)?.get(species);
   }
 
-  // Get the authority and year for a specific genus and species
+  // Authority and year for a taxon, plus the current name if it is a synonym
   async getAuthority(genus, species) {
-    try {
-      const result = await this._find({
-        selector: {
-          type: 'census',
-          taxonGenus: genus,
-          taxonSpecies: species
-        }
-      });
-      if (result.warning) console.warn('Search warnings:', result.warning);
-      let doc;
-      if (result.docs.length === 0) {
-        return {};
-      } else {
-        doc = result.docs[0];
-        if (doc.taxonGenus === doc.acceptedGenus && this.checkFirstWordsMatch(doc.taxonSpecies, doc.acceptedSpecies))
-          return {
-            taxonGenus: genus,
-            taxonSpecies: species,
-            authority: `${doc.authority} ${doc.year}`
-          };
-        else
-          return {
-            taxonGenus: genus,
-            taxonSpecies: species,
-            authority: `${doc.authority} ${doc.year}`,
-            currentName: `<i>${doc.acceptedGenus} ${doc.acceptedSpecies}</i> ${doc.acceptedAuthority} ${doc.acceptedYear}`
-          };
-      }
-    } catch (error) {
-      console.error('Error fetching authorities:', error);
-      throw error;
+    const doc = await this.getCensusTaxon(genus, species);
+    if (!doc) return {};
+    const result = { taxonGenus: genus, taxonSpecies: species, authority: `${doc.authority} ${doc.year}` };
+    if (!isCurrentName(doc)) {
+      result.currentName = `<i>${doc.acceptedGenus} ${doc.acceptedSpecies}</i> ${doc.acceptedAuthority} ${doc.acceptedYear}`;
     }
+    return result;
   }
 }
 
-export { FungiService };
+export { FungiService, isCurrentName };

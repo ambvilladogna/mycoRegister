@@ -7,6 +7,7 @@
 import DOMPurify from 'dompurify';
 import { UserPreferences } from '../utils/userPreferences.js';
 import { spinner } from './spinner.js';
+import { isCurrentName } from '../services/fungiService.js';
 
 class FilterPreferences extends UserPreferences {
   constructor() {
@@ -345,10 +346,6 @@ class FungiTableComponent {
     })
   }
 
-  checkFirstWordsMatch(str1, str2) {
-    return str1.trim().split(' ')[0] === str2.trim();
-  }
-
   async loadFungiSamples(searchTerm = '', sortBy, sortDirection) {
     // count the load sequence to avoid race conditions with async calls
     const seq = ++this.loadSeq;
@@ -374,7 +371,7 @@ class FungiTableComponent {
       if (this.isShowingCensus() && this.fungiSamples.length > 0) {
         this.fungiSamples.forEach(sample => {
           sample.fullName = `<i>${sample.taxonGenus} ${sample.taxonSpecies}</i> ${sample.authority} ${sample.year}`;
-          sample.currName = `${(sample.taxonGenus === sample.acceptedGenus && this.checkFirstWordsMatch(sample.taxonSpecies, sample.acceptedSpecies)) ? '' : '<i>' + sample.acceptedGenus + ' ' + sample.acceptedSpecies + '</i> ' + sample.acceptedAuthority + ' ' + sample.acceptedYear}`;
+          sample.currName = `${isCurrentName(sample) ? '' : '<i>' + sample.acceptedGenus + ' ' + sample.acceptedSpecies + '</i> ' + sample.acceptedAuthority + ' ' + sample.acceptedYear}`;
         });
       }
 

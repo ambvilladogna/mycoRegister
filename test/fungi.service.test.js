@@ -53,3 +53,36 @@ describe('FungiService: search', () => {
         assert.doesNotMatch(JSON.stringify(db.queries), /\$exists/);
     });
 });
+
+describe('FungiService: taxon names', () => {
+    const docs = () => [
+        census('Amanita', 'muscaria'), census('Amanita', 'phalloides'),
+        census('Boletus', 'badius', { acceptedGenus: 'Imleria', acceptedSpecies: 'badia' }),
+        sample({ taxonGenus: 'Russula', taxonSpecies: 'ignota', collector: 'Anna' })
+    ];
+    it('genus and species by prefix, census first, samples as a fallback', async () => {
+        const { fungiService } = service(docs());
+        assert.deepEqual(await fungiService.getGenus('am'), ['Amanita']);
+        assert.deepEqual(await fungiService.getGenus('rus'), ['Russula']);
+        assert.deepEqual(await fungiService.getSpecies('Amanita', 'ph'), ['phalloides']);
+        assert.deepEqual(await fungiService.getSpecies('Russula', 'i'), ['ignota']);
+    });
+    it('authority, with the current name for a synonym only', async () => {
+        const { fungiService } = service(docs());
+        assert.equal((await fungiService.getAuthority('Amanita', 'muscaria')).currentName, undefined);
+        assert.equal((await fungiService.getAuthority('Boletus', 'badius')).currentName, '<i>Imleria badia</i> L. 1753');
+        assert.deepEqual(await fungiService.getAuthority('X', 'y'), {});
+    });
+    it('reads the database once, and again after a change or an own write', async () => {
+        const { fungiService, db } = service(docs());
+        await Promise.all([fungiService.getGenus('a'), fungiService.getAllUniqueValues('collector')]);
+        await fungiService.getSpecies('Amanita', 'm');
+        assert.equal(db.reads, 1);
+        db.docs.push(census('Agaricus', 'campestris'));
+        db.change();
+        assert.deepEqual(await fungiService.getGenus('ag'), ['Agaricus']);
+        await fungiService.create(sample({ collector: 'Bruno' }));
+        assert.deepEqual(await fungiService.getAllUniqueValues('collector'), ['Anna', 'Bruno']);
+        assert.equal(db.reads, 3);
+    });
+});
