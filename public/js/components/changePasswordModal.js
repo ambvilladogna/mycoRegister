@@ -38,47 +38,39 @@ const changePasswordModal = {
               <div id="modal-message"></div>
           </div>
           `;
-      const submitBtn = modalBody.querySelector('button[type="submit"]');
-      if (submitBtn) {
-        submitBtn.addEventListener('click', async (event) => {
-          event.preventDefault();
-          const currentPassword = modalBody.querySelector('#current-password').value;
-          const newPassword = modalBody.querySelector('#new-password').value;
-          const confirmPassword = modalBody.querySelector('#confirm-password').value;
-          const messageDiv = modalBody.querySelector('#modal-message');
-          messageDiv.textContent = '';
-          messageDiv.className = 'modal-error';
+      modalBody.querySelector('form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const currentPassword = modalBody.querySelector('#current-password').value;
+      const newPassword = modalBody.querySelector('#new-password').value;
+      const confirmPassword = modalBody.querySelector('#confirm-password').value;
+      const messageDiv = modalBody.querySelector('#modal-message');
+      messageDiv.textContent = '';
+      messageDiv.className = 'modal-error';
 
-          if (!currentPassword || !newPassword || !confirmPassword) {
-            messageDiv.className = 'modal-error';
-            messageDiv.textContent = 'Compila tutti i campi necessari.';
-            return;
-          }
-
-          if (newPassword !== confirmPassword) {
-            messageDiv.className = 'modal-error';
-            messageDiv.textContent = 'Le password non corrispondono.';
-            return;
-          }
-
-          try {
-            await authService.changePassword(session.username, currentPassword, newPassword);
-            messageDiv.className = 'modal-success';
-            messageDiv.textContent = 'Password modificata';
-            await new Promise(resolve => setTimeout(resolve, 2000));
-            close();
-          } catch (error) {
-            messageDiv.className = 'modal-error';
-            messageDiv.textContent = error.message || 'Errore durante la modifica della password.';
-          }
-        });
+      if (!currentPassword || !newPassword || !confirmPassword) {
+        messageDiv.className = 'modal-error';
+        messageDiv.textContent = 'Compila tutti i campi necessari.';
+        return;
       }
-      const cancelBtn = modalBody.querySelector('#cancel-btn');
-      if (cancelBtn) {
-        cancelBtn.addEventListener('click', async () => {
-          close();
-        });
+
+      if (newPassword !== confirmPassword) {
+        messageDiv.className = 'modal-error';
+        messageDiv.textContent = 'Le password non corrispondono.';
+        return;
       }
+
+      try {
+        await authService.changePassword(session.username, currentPassword, newPassword);
+        messageDiv.className = 'modal-success';
+        messageDiv.textContent = 'Password modificata';
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        close();
+      } catch (error) {
+        messageDiv.className = 'modal-error';
+        messageDiv.textContent = error.message || 'Errore durante la modifica della password.';
+      }
+      });
+      modalBody.querySelector('#cancel-btn').addEventListener('click', close);
       bindPasswordToggles(modalBody);
     }).show();
   }

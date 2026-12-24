@@ -3,7 +3,7 @@ import ModalUtils from '../utils/modal.js';
 import { bindPasswordToggles } from '../utils/passwordToggle.js';
 
 const deleteAccountModal = {
-  show: async function (session, authService, connectionService) {
+  show: async function (session, authService) {
     ModalUtils.create('Rimuovi Account', function (modalBody, close) {
       modalBody.innerHTML = `
           <div>    
@@ -31,40 +31,32 @@ const deleteAccountModal = {
               <div id="modal-message"></div>
           </div>
           `;
-      const submitBtn = modalBody.querySelector('button[type="submit"]');
-      if (submitBtn) {
-        submitBtn.addEventListener('click', async (event) => {
-          event.preventDefault();
-          const password = modalBody.querySelector('#password').value;
-          const messageDiv = modalBody.querySelector('#modal-message');
-          messageDiv.textContent = '';
-          messageDiv.className = 'modal-error';
+      modalBody.querySelector('form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const password = modalBody.querySelector('#password').value;
+      const messageDiv = modalBody.querySelector('#modal-message');
+      messageDiv.textContent = '';
+      messageDiv.className = 'modal-error';
 
-          if (!password) {
-            messageDiv.className = 'modal-error';
-            messageDiv.textContent = 'Inserisci la password';
-            return;
-          }
+      if (!password) {
+        messageDiv.className = 'modal-error';
+        messageDiv.textContent = 'Inserisci la password';
+        return;
+      }
 
-          try {
-            await authService.deleteAccount(session.username, password);
-            messageDiv.className = 'modal-success';
-            messageDiv.textContent = 'Account rimosso.';
-            await new Promise(resolve => setTimeout(resolve, 2000));
-            close();
-            await authService.handleLogout();
-          } catch (error) {
-            messageDiv.className = 'modal-error';
-            messageDiv.textContent = error.message || "Errore durante la rimozione dell'account.";
-          }
-        });
+      try {
+        await authService.deleteAccount(session.username, password);
+        messageDiv.className = 'modal-success';
+        messageDiv.textContent = 'Account rimosso.';
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        close();
+        await authService.handleLogout();
+      } catch (error) {
+        messageDiv.className = 'modal-error';
+        messageDiv.textContent = error.message || "Errore durante la rimozione dell'account.";
       }
-      const cancelBtn = modalBody.querySelector('#cancel-btn');
-      if (cancelBtn) {
-        cancelBtn.addEventListener('click', async () => {
-          close();
-        });
-      }
+      });
+      modalBody.querySelector('#cancel-btn').addEventListener('click', close);
       bindPasswordToggles(modalBody);
     }).show();
   }

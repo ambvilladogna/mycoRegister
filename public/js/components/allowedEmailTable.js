@@ -85,7 +85,6 @@ const allowedEmailTableComponent = {
     this.all = [];
     this.alloweds = [];
     this.selectedId = null;
-    this.isLoading = true;
     this.sortField = 'email'; // Default sort field
     this.sortDirection = 'asc'; // Default sort direction
     // Define visible fields with their display properties
@@ -216,14 +215,14 @@ const allowedEmailTableComponent = {
     this.noRecordsMessage.classList.add('hidden');
 
     // Render each row
-    this.alloweds.forEach(sample => {
+    this.alloweds.forEach(entry => {
       const row = document.createElement('tr');
 
       // Set data-id attribute for selection
-      row.setAttribute('data-id', sample._id);
+      row.setAttribute('data-id', entry._id);
 
       // Add selected class if this is the selected row
-      if (sample._id === this.selectedId) {
+      if (entry._id === this.selectedId) {
         row.classList.add('selected');
       }
 
@@ -231,17 +230,7 @@ const allowedEmailTableComponent = {
       this.visibleFields.forEach(fieldConfig => {
         const cell = document.createElement('td');
 
-        // Add hide-mobile class if needed
-        if (fieldConfig.hideMobile) {
-          cell.classList.add('hide-mobile');
-        }
-
-        // Format value based on field type
-        if (fieldConfig.field === 'collectionDate') {
-          cell.textContent = this.formatDate(sample[fieldConfig.field]);
-        } else {
-          cell.textContent = sample[fieldConfig.field] || '';
-        }
+        cell.textContent = entry[fieldConfig.field] || '';
 
         row.appendChild(cell);
       });
@@ -282,14 +271,7 @@ const allowedEmailTableComponent = {
   },
 
   setLoading: function (isLoading) {
-    this.isLoading = isLoading;
-
-    // You can add a loading indicator here
-    if (isLoading) {
-      this.tableContainer.classList.add('loading');
-    } else {
-      this.tableContainer.classList.remove('loading');
-    }
+    this.tableContainer.classList.toggle('loading', isLoading);
   },
 
   // An empty message hides the error line
@@ -300,7 +282,7 @@ const allowedEmailTableComponent = {
 
   getSelectedLine: function () {
     if (!this.selectedId) return null;
-    return this.alloweds.find(sample => sample._id === this.selectedId);
+    return this.alloweds.find(entry => entry._id === this.selectedId);
   },
 
   // Event Handlers
@@ -337,11 +319,11 @@ const allowedEmailTableComponent = {
     if (!row) return;
 
     // Get the data-id value
-    const sampleId = row.getAttribute('data-id');
-    if (!sampleId) return;
+    const entryId = row.getAttribute('data-id');
+    if (!entryId) return;
 
     // Update selection
-    this.selectedId = sampleId;
+    this.selectedId = entryId;
 
     // Update UI - remove selected class from all rows
     this.tableBody.querySelectorAll('tr').forEach(r => {
@@ -361,48 +343,27 @@ const allowedEmailTableComponent = {
   },
 
   handleEdit: function () {
-    const selectedSample = this.getSelectedLine();
-    if (!selectedSample) return;
-    editAllowedEmailModal.show(selectedSample.email, selectedSample.notes);
+    const selected = this.getSelectedLine();
+    if (!selected) return;
+    editAllowedEmailModal.show(selected.email, selected.notes);
   },
 
   handleDelete: async function () {
-    const selectedSample = this.getSelectedLine();
-    if (!selectedSample) return;
+    const selected = this.getSelectedLine();
+    if (!selected) return;
 
-    if (confirm(`Sei sicuro di voler rimuovere ${selectedSample.email}?`)) {
+    if (confirm(`Sei sicuro di voler rimuovere ${selected.email}?`)) {
       try {
-        await adminService.removeAllowedEmail(selectedSample.email);
+        await adminService.removeAllowedEmail(selected.email);
 
         this.showError('');
-        this.all = this.all.filter(item => item._id !== selectedSample._id);
+        this.all = this.all.filter(item => item._id !== selected._id);
         this.applyFilter();
       } catch (error) {
         console.error('Error deleting allowed email:', error);
         this.showError('Errore durante rimozione di una email autorizzata. Prova ancora.');
       }
     }
-  },
-
-  // Utility functions
-
-  formatDate: function (dateString) {
-    if (!dateString) return '';
-
-    try {
-      const date = new Date(dateString);
-      return date.toLocaleDateString();
-    } catch (error) {
-      return dateString;
-    }
-  },
-
-  escapeHtml: function (unsafe) {
-    if (unsafe === null || unsafe === undefined) return '';
-
-    // Return the string directly without HTML escaping
-    // This is safe for textContent but would not be safe for innerHTML
-    return unsafe.toString();
   }
 }
 

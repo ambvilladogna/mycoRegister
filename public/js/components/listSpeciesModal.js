@@ -1,18 +1,14 @@
 // List Species Modal component
 import L from 'leaflet';
 import ModalUtils from '../utils/modal.js';
-import { isCurrentName } from '../services/fungiService.js';
+import { buildSelector, withinRadius, uniqueSpecies, withCensusDetails, renderReport } from '../utils/speciesReport.js';
 
 const cssUrl = new URL('/css/species-report.css', window.location.origin).href;
 
 const THUNDERFOREST_API_KEY = __THUNDERFOREST_API_KEY__;
 
-// Database strings are text in the report, never markup
-const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g,
-  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
 const listSpeciesModal = {
-  // Hook for autocomplete values - to be implemented
+  // Autocomplete values
   getLocalityAutocomplete: async function () {
     const values = await this.fungiService.getAllUniqueValues('locality');
     return values.sort((a, b) => a.localeCompare(b));
@@ -21,170 +17,6 @@ const listSpeciesModal = {
   getCollectorAutocomplete: async function () {
     const values = await this.fungiService.getAllUniqueValues('collector');
     return values.sort((a, b) => a.localeCompare(b));
-  },
-
-  buildQueryString: function (formData) {
-    const query = {
-      selector: {
-        type: 'fungiSample'
-      }
-    };
-
-    // Add date filters if provided
-    if (formData.dateFrom) {
-      query.selector.collectionDate = query.selector.collectionDate || {};
-      query.selector.collectionDate.$gte = formData.dateFrom;
-    }
-
-    if (formData.dateTo) {
-      query.selector.collectionDate = query.selector.collectionDate || {};
-      query.selector.collectionDate.$lte = formData.dateTo;
-    }
-
-    if (!formData.useCoordinates) {
-      // Add località filters if provided
-      if (formData.locality.length > 0) {
-        query.selector.locality = {
-          $in: formData.locality
-        };
-      }
-    } else {
-      query.selector.localityCoordinates = { $exists: true };
-    }
-
-    // Add collector filters if provided
-    if (formData.collector.length > 0) {
-      query.selector.collector = {
-        $in: formData.collector
-      };
-    }
-
-    return query;
-  },
-
-  executeQuery: async function (queryString) {
-    // console.log('Executing query:', queryString);
-    return this.fungiService.findSamples(queryString.selector,
-      ['taxonGenus', 'taxonSpecies', 'authority', 'localityCoordinates']);
-  },
-
-
-  getDetails: async function (genus, species) {
-    const doc = await this.fungiService.getCensusTaxon(genus, species);
-    if (!doc) return {};
-    if (isCurrentName(doc)) return { lineage: doc.lineage };
-    return {
-      currentName: `${doc.acceptedGenus} ${doc.acceptedSpecies}`,
-      currentAuth: `${doc.acceptedAuthority} ${doc.acceptedYear}`,
-      lineage: doc.lineage
-    };
-  },
-
-  extractUniqueSpecies: function (samples) {
-    const speciesMap = new Map();
-
-    samples.forEach(sample => {
-      if (!sample.taxonGenus || !sample.taxonSpecies) {
-        return; // Skip incomplete records
-      }
-
-      const key = `${sample.taxonGenus}_${sample.taxonSpecies}`;
-
-      if (!speciesMap.has(key)) {
-        const fullName = sample.authority
-          ? `${sample.taxonGenus} ${sample.taxonSpecies} ${sample.authority}`
-          : `${sample.taxonGenus} ${sample.taxonSpecies}`;
-
-
-        speciesMap.set(key, {
-          genus: sample.taxonGenus,
-          species: sample.taxonSpecies,
-          authority: sample.authority || ''
-        });
-      }
-    });
-
-    // Convert to sorted array
-    return Array.from(speciesMap.values()).sort((a, b) => {
-      if (a.genus !== b.genus) return a.genus.localeCompare(b.genus);
-      return a.species.localeCompare(b.species);
-    });
-  },
-
-  enrichWithDetails: async function (speciesList) {
-    for (const sp of speciesList) {
-      const currentName = await this.getDetails(sp.genus, sp.species);
-      sp.currentName = currentName.currentName || '';
-      sp.currentAuth = currentName.currentAuth || '';
-      sp.lineage = currentName.lineage || '';
-    }
-    return speciesList;
-  },
-
-  generateHTML: function (species, startDate, endDate, localities, collectors, totalSamples) {
-    const dateRange = startDate === endDate
-      ? `del ${new Date(startDate).toLocaleDateString('it-IT')}`
-      : `dal ${new Date(startDate).toLocaleDateString('it-IT')} al ${new Date(endDate).toLocaleDateString('it-IT')}`;
-
-    const html = `<!DOCTYPE html>
-<html lang="it">
-
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lista Specie Fungine - ${dateRange}</title>
-    <link rel="stylesheet" href="${cssUrl}"></link>
-</head>
-
-<body>
-    <div class="container">
-        <div class="header">
-            <h1>Lista Specie Fungine</h1>
-            <p>Campioni raccolti ${dateRange}</p>
-            ${localities.length > 0 ? `<p>Raccolti in località: ${escapeHtml(localities.join(' - '))}</p>` : ''}
-            ${collectors.length > 0 ? `<p>Raccolti da ${escapeHtml(collectors.join(', '))}</p>` : ''}
-        </div>
-
-        <div class="stats">
-            <strong>${species.length} specie</strong> identificate da <strong>${totalSamples} campioni</strong> raccolti
-        </div>
-
-        <div class="species-list">
-            ${species.map(sp => {
-      let synonymInfo = '';
-      if (sp.currentName && sp.currentName !== sp.fullName) {
-        synonymInfo = `
-                        <div class="synonym-info">
-                            <span class="synonym-label">Sinonimo di:</span><i> ${escapeHtml(sp.currentName)}</i> ${sp.currentAuth ? ` ${escapeHtml(sp.currentAuth)}` : ''}
-                        </div>
-                    `;
-      }
-
-      return `
-                    <div class="species-item">
-                        <div class="species-name">
-                            <span class="genus">${escapeHtml(sp.genus)}</span> 
-                            <span class="species">${escapeHtml(sp.species)}</span>
-                            ${sp.authority ? ` ${escapeHtml(sp.authority)}` : ''}
-                        </div>
-                        <div class="species-lineage">
-                            ${escapeHtml(sp.lineage)}
-                        </div>
-                        ${synonymInfo}
-                    </div>
-                `;
-    }).join('')}
-        </div>
-
-        <div class="footer">
-            Generato il ${new Date().toLocaleDateString('it-IT')} alle ${new Date().toLocaleTimeString('it-IT')}
-        </div>
-    </div>
-</body>
-
-</html>`;
-
-    return html;
   },
 
   addLocalityField: function (container, index) {
@@ -220,14 +52,6 @@ const listSpeciesModal = {
   },
 
   setupAutocomplete: function (inputElement, getDataFunction) {
-    // Check if autocomplete is already set up for this field
-    if (inputElement.hasAttribute('collectionDate-autocomplete-setup')) {
-      return; // Already set up, don't duplicate
-    }
-
-    // Mark as set up
-    inputElement.setAttribute('collectionDate-autocomplete-setup', 'true');
-
     // Create autocomplete container
     const autocompleteContainer = document.createElement('div');
     autocompleteContainer.classList.add('hidden');
@@ -249,7 +73,7 @@ const listSpeciesModal = {
         return;
       }
 
-      // Get suggestions from the collectionDate function
+      // Get the suggestions
       const suggestions = await getDataFunction();
 
       // Filter suggestions based on input
@@ -482,26 +306,7 @@ const listSpeciesModal = {
       }
     });
 
-    // Return getter for selected coordinates
-    return {
-      destroy: () => map?.remove(),
-      getSelectedCoords: () => selectedCoords,
-      getRadius: () => {
-        const radiusInput = modalBody.querySelector('#search-radius');
-        return parseFloat(radiusInput.value) || 0.5;
-      }
-    };
-  },
-
-  haversineDistance: function (lat1, lon1, lat2, lon2) {
-    const R = 6371; // Earth's radius in km
-    const dLat = (lat2 - lat1) * Math.PI / 180;
-    const dLon = (lon2 - lon1) * Math.PI / 180;
-    const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-      Math.sin(dLon / 2) * Math.sin(dLon / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
+    return { destroy: () => map?.remove() };
   },
 
   show: async function (fungiService) {
@@ -609,43 +414,27 @@ const listSpeciesModal = {
             .map(field => field.value.trim())
             .filter(value => value !== '');
 
-          const formData = {
-            dateFrom: dateFrom,
-            dateTo: dateTo,
-            useCoordinates: useCoordinates,
-            locality: localityValues,
-            collector: collectorValues
-          };
-
-          const queryString = self.buildQueryString(formData);
+          const filters = { dateFrom, dateTo, useCoordinates, localities: localityValues, collectors: collectorValues };
           const messageDiv = modalBody.querySelector('#modal-message');
 
           try {
-            let results = await self.executeQuery(queryString);
-
+            let samples = await self.fungiService.findSamples(buildSelector(filters),
+              ['taxonGenus', 'taxonSpecies', 'authority', 'localityCoordinates']);
             if (useCoordinates) {
-              results = results.filter(doc => {
-                const [lat, lng] = doc.localityCoordinates.split(',').map(parseFloat);
-                return self.haversineDistance(centerLat, centerLng, lat, lng) <= searchRadius;
-              });
+              samples = withinRadius(samples, { lat: centerLat, lng: centerLng }, searchRadius);
             }
+            const species = await withCensusDetails(uniqueSpecies(samples),
+              (genus, name) => self.fungiService.getCensusTaxon(genus, name));
+            // with a map search the area description stands for the localities
+            const area = areaDesc ? [`${areaDesc} (entro ${searchRadius} km)`] : [];
 
-            const totalSamples = results.length;
-            const uniqueSpecies = self.extractUniqueSpecies(results);
-            const enrichedSpecies = await self.enrichWithDetails(uniqueSpecies);
-
-            if (useCoordinates) {
-              formData.locality = areaDesc ? [`${areaDesc} (entro ${searchRadius} km)`] : [];
-            }
-
-            const htmlContent = self.generateHTML(
-              enrichedSpecies,
-              formData.dateFrom || '1950-01-01',
-              formData.dateTo || new Date().toISOString().split('T')[0],
-              formData.locality,
-              formData.collector,
-              totalSamples
-            );
+            const htmlContent = renderReport({
+              ...filters,
+              localities: useCoordinates ? area : filters.localities,
+              species,
+              totalSamples: samples.length,
+              cssUrl
+            });
 
             // Create a Blob from the HTML content
             const blob = new Blob([htmlContent], { type: 'text/html' });
