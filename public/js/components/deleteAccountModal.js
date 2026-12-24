@@ -2,13 +2,9 @@
 import ModalUtils from '../utils/modal.js';
 
 const deleteAccountModal = {
-  constructor() {
-    this.modal = null;
-  },
-
-  init: async function (session, authService, connectionService) {
+  show: async function (session, authService, connectionService) {
     const self = this;
-    this.modal = ModalUtils.create('Rimuovi Account', function (modalBody) {
+    ModalUtils.create('Rimuovi Account', function (modalBody, close) {
       modalBody.innerHTML = `
           <div>    
               <div>
@@ -61,8 +57,7 @@ const deleteAccountModal = {
                 messageDiv.textContent = "Errore durante la rimozione dell'account. Prova ancora.";
               }
               await new Promise(resolve => setTimeout(resolve, 2000));
-              self.modal.destroy();
-              self.modal = null;
+              close();
               await authService.handleLogout();
             } catch (error) {
               messageDiv.className = 'modal-error';
@@ -73,8 +68,7 @@ const deleteAccountModal = {
         const cancelBtn = modalBody.querySelector('#cancel-btn');
         if (cancelBtn) {
           cancelBtn.addEventListener('click', async () => {
-            self.modal.destroy();
-            self.modal = null;
+            close();
           });
         }
         const passwordField = modalBody.querySelector('#password');
@@ -91,12 +85,7 @@ const deleteAccountModal = {
           });
         }
       });
-    });
-  },
-
-  show: async function (session, authService, connectionService) {
-    if (!this.modal) await this.init(session, authService, connectionService);
-    this.modal.show();
+    }).show();
   }
 };
 

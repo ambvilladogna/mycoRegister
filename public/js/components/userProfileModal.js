@@ -7,14 +7,10 @@ import { showView } from '../utils/views.js';
 import { getStorageEstimate } from '../services/dbMaintenance.js';
 
 const userProfileModal = {
-  constructor(config) {
-    this.modal = null;
-  },
-
-  init: async function (authService, connectionService, dbService, fungiService) {
+  show: async function (authService, connectionService, dbService, fungiService) {
     const session = await authService.getSessionInfo();
     const self = this;
-    this.modal = ModalUtils.create('Profilo utente', function (modalBody) {
+    ModalUtils.create('Profilo utente', function (modalBody, close) {
       modalBody.innerHTML = `
           <div>    
               <p>Nome utente: ${session.username}</p>
@@ -56,16 +52,14 @@ const userProfileModal = {
         if (logoutBtn) {
           logoutBtn.addEventListener('click', () => {
             authService.handleLogout()
-            self.modal.destroy();
-            self.modal = null;
+            close();
           });
         }
         const deleteAccountBtn = modalBody.querySelector('#delete-account');
         if (deleteAccountBtn) {
           deleteAccountBtn.addEventListener('click', async () => {
             await deleteAccountModal.show(session, authService, connectionService);
-            self.modal.destroy();
-            self.modal = null;
+            close();
           });
         }
         if (session.role === 'admin') {
@@ -92,8 +86,7 @@ const userProfileModal = {
               } catch (error) {
                 console.error('Error loading allowedEmailTable module:', error);
               };
-              self.modal.destroy();
-              self.modal = null;
+              close();
             });
           }
           const storageInfoBtn = modalBody.querySelector('#storage-info-btn');
@@ -117,12 +110,7 @@ const userProfileModal = {
           }
         }
       });
-    });
-  },
-
-  show: async function (authService, connectionService, dbService, fungiService) {
-    if (!this.modal) await this.init(authService, connectionService, dbService, fungiService);
-    this.modal.show();
+    }).show();
   }
 };
 

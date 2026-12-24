@@ -3,15 +3,10 @@ import ModalUtils from '../utils/modal.js';
 import { showView } from '../utils/views.js';
 
 const editAllowedEmailModal = {
-  modal: null,
-
-  // A new modal on every opening: one closed with ×, Esc or a backdrop click is only
-  // hidden and still holds the previous entry
   show: function (email = '', notes = '') {
-    this.modal?.destroy();
     const isNew = email === '';
 
-    const modal = this.modal = ModalUtils.create('Email autorizzate', function (modalBody) {
+    ModalUtils.create('Email autorizzate', function (modalBody, close) {
       modalBody.innerHTML = `
           <div>
               <form>
@@ -54,18 +49,15 @@ const editAllowedEmailModal = {
           messageDiv.textContent = isNew ? 'Email autorizzata aggiunta.' : 'Email autorizzata modificata.';
           await new Promise(resolve => setTimeout(resolve, 2000));
           allowedEmailTableComponent.reload();
-          // this instance only: another one may have been opened in the meantime
-          modal.destroy();
+          close();
         } catch (error) {
           messageDiv.textContent = error.message || (isNew
             ? "Errore durante l'aggiunta di una nuova email autorizzata."
             : 'Errore durante la modifica di una email autorizzata.');
         }
       });
-      modalBody.querySelector('#cancel-btn').addEventListener('click', () => modal.destroy());
-    });
-
-    modal.show();
+      modalBody.querySelector('#cancel-btn').addEventListener('click', close);
+    }).show();
   }
 };
 

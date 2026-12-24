@@ -8,13 +8,6 @@ const cssUrl = new URL('/css/species-report.css', window.location.origin).href;
 const THUNDERFOREST_API_KEY = __THUNDERFOREST_API_KEY__;
 
 const listSpeciesModal = {
-  constructor() {
-    this.modal = null;
-    this.localityCount = 1;
-    this.collectorCount = 1;
-    this.fungiService = null;
-  },
-
   // Hook for autocomplete values - to be implemented
   getLocalityAutocomplete: async function () {
     const values = await this.fungiService.getAllUniqueValues('locality');
@@ -295,8 +288,8 @@ const listSpeciesModal = {
       }
     });
 
-    // Hide autocomplete when clicking outside
-    document.addEventListener('click', (e) => {
+    // Hide autocomplete when clicking outside (on the modal, so that it goes away with it)
+    inputElement.closest('.modal').addEventListener('click', (e) => {
       if (e.target !== inputElement) {
         autocompleteContainer.classList.toggle('hidden', true);
       }
@@ -343,7 +336,8 @@ const listSpeciesModal = {
       }
 
       // Escape
-      else if (e.key === 'Escape') {
+      else if (e.key === 'Escape' && !autocompleteContainer.classList.contains('hidden')) {
+        e.preventDefault(); // close the suggestions, not the modal
         autocompleteContainer.classList.toggle('hidden', true);
       }
     });
@@ -424,7 +418,7 @@ const listSpeciesModal = {
     function initializeMap() {
       if (map) return; // Already initialized
 
-      map = L.map('map', {
+      map = L.map(modalBody.querySelector('#map'), {
         center: [45.896178, 9.982462],
         zoom: 12.50,
         zoomControl: false
@@ -473,6 +467,7 @@ const listSpeciesModal = {
 
         // Initialize map after container is visible
         setTimeout(() => {
+          if (!modalBody.isConnected) return; // closed in the meantime
           initializeMap();
           map.invalidateSize(); // Refresh map size
         }, 100);
@@ -485,6 +480,7 @@ const listSpeciesModal = {
 
     // Return getter for selected coordinates
     return {
+      destroy: () => map?.remove(),
       getSelectedCoords: () => selectedCoords,
       getRadius: () => {
         const radiusInput = modalBody.querySelector('#search-radius');
@@ -504,10 +500,10 @@ const listSpeciesModal = {
     return R * c;
   },
 
-  init: async function (fungiService) {
+  show: async function (fungiService) {
     this.fungiService = fungiService;
     const self = this;
-    this.modal = ModalUtils.create('Estrai elenco specie', function (modalBody) {
+    ModalUtils.create('Estrai elenco specie', function (modalBody, close) {
       modalBody.innerHTML = `
       <div>
       <form autocomplete="off">
@@ -565,6 +561,7 @@ const listSpeciesModal = {
       </div>
       `;
 
+      let coordinates = null;
       Promise.resolve().then(() => {
         // Initialize first locality and collector fields
         const localityContainer = modalBody.querySelector('#locality-container');
@@ -662,19 +659,14 @@ const listSpeciesModal = {
         const cancelBtn = modalBody.querySelector('#cancel-btn');
         if (cancelBtn) {
           cancelBtn.addEventListener('click', async () => {
-            self.modal.destroy();
-            self.modal = null;
+            close();
           });
         }
 
-        self.setupCoordinatesToggle(modalBody, self);
+        coordinates = self.setupCoordinatesToggle(modalBody, self);
       });
-    });
-  },
-
-  show: async function (fungiService) {
-    if (!this.modal) await this.init(fungiService);
-    this.modal.show();
+      return () => coordinates?.destroy();
+    }).show();
   }
 };
 

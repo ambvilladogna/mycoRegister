@@ -2,13 +2,9 @@
 import ModalUtils from '../utils/modal.js';
 
 const changePasswordModal = {
-  constructor() {
-    this.modal = null;
-  },
-
-  init: async function (session, authService) {
+  show: async function (session, authService) {
     const self = this;
-    this.modal = ModalUtils.create('Modifica Password', function (modalBody) {
+    ModalUtils.create('Modifica Password', function (modalBody, close) {
       modalBody.innerHTML = `
           <div>    
               <form autocomplete="off">
@@ -72,8 +68,7 @@ const changePasswordModal = {
                 messageDiv.className = 'modal-success';
                 messageDiv.textContent = 'Password modificata';
                 await new Promise(resolve => setTimeout(resolve, 2000));
-                self.modal.destroy();
-                self.modal = null;
+                close();
               } else {
                 messageDiv.className = 'modal-error';
                 messageDiv.textContent = 'Errore durante la modifica della password. Prova ancora.';
@@ -87,8 +82,7 @@ const changePasswordModal = {
         const cancelBtn = modalBody.querySelector('#cancel-btn');
         if (cancelBtn) {
           cancelBtn.addEventListener('click', async () => {
-            self.modal.destroy();
-            self.modal = null;
+            close();
           });
         }
         const passwordField = modalBody.querySelector('#current-password');
@@ -131,12 +125,7 @@ const changePasswordModal = {
           });
         }
       });
-    });
-  },
-
-  show: async function (session, authService) {
-    if (!this.modal) await this.init(session, authService);
-    this.modal.show();
+    }).show();
   }
 };
 
