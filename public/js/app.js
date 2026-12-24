@@ -12,7 +12,6 @@ async function initializeApp() {
     try {
         // import all necessary modules dynamically
         const { OnlineService } = await import("./services/connection.js");
-        const { Header } = await import("./components/header.js");
         const { Footer } = await import("./components/footer.js");
         const { AuthEvents } = await import("./services/auth/auth.events.js");
         const { AuthStorage } = await import("./services/auth/auth.storage.js");
@@ -46,8 +45,6 @@ async function initializeApp() {
         console.log('DB service started');
 
         // Initialize components
-        Header.init();
-        console.log('Header initialized');
         Footer.init({ connectionService, authEvents, authService, dbService, fungiService });
         console.log('Footer initialized');
         loginComponent.init();

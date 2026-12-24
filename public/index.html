@@ -21,8 +21,21 @@
     <div class="spinnerContainer" id="spinner">
         <div class="spinner"></div>
     </div>
-    <!-- Header component will be inserted here -->
-    <div id="header-container"></div>
+    <div id="header-container">
+        <header class="app-header">
+            <div class="header-content">
+                <div class="logo-container">
+                    <a href="index.html">
+                        <img src="img/logo.png" alt="mycoRegister Logo" class="logo">
+                    </a>
+                </div>
+                <div class="title-container">
+                    <h1>Registro Micologico</h1>
+                    <p>AMB Villa D'Ogna</p>
+                </div>
+            </div>
+        </header>
+    </div>
 
     <!-- Main content area -->
     <main id="app-content">
@@ -392,8 +405,30 @@
 
     </main>
 
-    <!-- Footer component will be inserted here -->
-    <div id="footer-container"></div>
+    <div id="footer-container">
+        <footer class="app-footer">
+            <div class="footer-content">
+                <div class="copyright">
+                    <p class="full-copyright-text">
+                        mycoRegister <span class="app-version"></span> - Made by <a href="https://github.com/ambvilladogna/mycoRegister">A.M.B. Villa d'Ogna</a> with <a href="https://claude.ai">claude.ai</a>
+                    </p>
+                    <div class="copyright-mobile">
+                        i
+                        <div class="tooltip">
+                            <p>mycoRegister <span class="app-version"></span></p>
+                            <p>Made by <a href="https://github.com/ambvilladogna/mycoRegister">A.M.B. Villa d'Ogna</a> with <a href="https://claude.ai">claude.ai</a></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="connection-status">
+                    <span id="sync-indicator" class="sync-indicator"></span>
+                    <span id="connection-indicator"></span>
+                    <button id="user-profile-btn" class="btn secondary hidden">User Profile</button>
+                </div>
+            </div>
+        </footer>
+    </div>
 
     <!-- Scripts -->
     <script type="module" src="js/app.js"></script>

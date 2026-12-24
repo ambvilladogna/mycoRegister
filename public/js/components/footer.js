@@ -1,8 +1,4 @@
-// Footer component
-// uses /js/services/connection.js';
-// uses /js/services/auth/auth.events.js';
-// uses /js/services/auth/auth.service.js';
-
+// Footer component: version, connection badge, sync indicator, user button
 
 // The following line is modified by the build process.
 const version = __APP_VERSION__;
@@ -20,37 +16,8 @@ const Footer = {
     const authService = config.authService;
     const dbService = config.dbService;
     const fungiService = config.fungiService;
-    const footerContainer = document.getElementById('footer-container');
-    if (!footerContainer) return;
-
-    // Create footer content
-    const footer = document.createElement('footer');
-    footer.className = 'app-footer';
-    footer.innerHTML = `
-        <div class="footer-content">
-          <div class="copyright">
-            <p class="full-copyright-text">
-              mycoRegister ${version} - Made by <a href="https://github.com/ambvilladogna/mycoRegister">A.M.B. Villa d'Ogna</a> with <a href="https://claude.ai">claude.ai</a>
-            </p>
-            <div class="copyright-mobile">
-              i
-              <div class="tooltip">
-                <p>mycoRegister ${version}</p>
-                <p>Made by <a href="https://github.com/ambvilladogna/mycoRegister">A.M.B. Villa d'Ogna</a> with <a href="https://claude.ai">claude.ai</a></p>
-              </div>
-            </div>
-          </div>
-
-          <div class="connection-status">
-            <span id="sync-indicator" class="sync-indicator"></span>
-            <span id="connection-indicator" class="online">Online</span>
-            <button id="user-profile-btn" class="btn secondary">User Profile</button>
-          </div>
-        </div>
-      `;
-
-    // Insert footer into container
-    footerContainer.appendChild(footer);
+    // the markup is in index.html
+    for (const element of document.querySelectorAll('.app-version')) element.textContent = version;
 
     // Initialize
     this.initConnectionStatus(connectionService);
@@ -59,28 +26,15 @@ const Footer = {
   },
 
   initConnectionStatus: function (connectionService) {
-    const connectionIndicator = document.getElementById('connection-indicator');
-    if (!connectionIndicator) return;
-
-    // checkout connection status at startup in case events were missed
-    if (connectionService.online()) {
-      connectionIndicator.textContent = 'Online';
-      connectionIndicator.className = 'online';
-    }
-    else {
-      connectionIndicator.textContent = 'Offline';
-      connectionIndicator.className = 'offline';
-    }
-
-    connectionService.on('online', () => {
-      connectionIndicator.textContent = 'Online';
-      connectionIndicator.className = 'online';
-    });
-
-    connectionService.on('offline', () => {
-      connectionIndicator.textContent = 'Offline';
-      connectionIndicator.className = 'offline';
-    });
+    const indicator = document.getElementById('connection-indicator');
+    const render = () => {
+      const online = connectionService.online();
+      indicator.textContent = online ? 'Online' : 'Offline';
+      indicator.className = online ? 'online' : 'offline';
+    };
+    connectionService.on('online', render);
+    connectionService.on('offline', render);
+    render();
   },
 
   // One indicator for synchronisation, always drawn from the current state
