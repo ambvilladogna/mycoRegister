@@ -4,6 +4,7 @@ import { listSpeciesModal } from './listSpeciesModal.js';
 import { changePasswordModal } from './changePasswordModal.js';
 import { deleteAccountModal } from './deleteAccountModal.js';
 import { showView } from '../utils/views.js';
+import { getStorageEstimate } from '../services/dbMaintenance.js';
 
 const userProfileModal = {
   constructor(config) {
@@ -28,7 +29,6 @@ const userProfileModal = {
                   <div id="admin-actions" class="btnColumn maxWidth hidden">
                       <button id="manage-allowed-btn" class="btn primary maxWidth">Gestisci le autorizzazioni</button>
                       <button id="storage-info-btn" class="btn primary maxWidth">Storage info</button>
-                      <button id="get-db-perf-reccom-btn" class="btn primary maxWidth">DB performance</button>
                       <button id="db-compact-btn" class="btn primary maxWidth">DB compact</button>
                   </div>
                   <button id="list-species-btn" class="btn primary maxWidth">Estrai elenco specie</button>
@@ -99,24 +99,16 @@ const userProfileModal = {
           const storageInfoBtn = modalBody.querySelector('#storage-info-btn');
           if (storageInfoBtn) {
             storageInfoBtn.addEventListener('click', async () => {
-              const storageEstimates = await dbService.getStorageEstimate();
+              const storageEstimates = await getStorageEstimate();
               alert(`DB Storage Estimates:\n${JSON.stringify(storageEstimates)}`);
               console.log('DB Storage Estimates:', storageEstimates);
-            });
-          }
-          const getDbPerfReccomBtn = modalBody.querySelector('#get-db-perf-reccom-btn');
-          if (getDbPerfReccomBtn) {
-            getDbPerfReccomBtn.addEventListener('click', async () => {
-              const reccomendations = await dbService.getPerformanceRecommendations();
-              alert(`DB Performance Recommendations:\n${JSON.stringify(reccomendations)}`);
-              console.log('DB Performance Recommendations:', reccomendations);
             });
           }
           const dbCompactBtn = modalBody.querySelector('#db-compact-btn');
           if (dbCompactBtn) {
             dbCompactBtn.addEventListener('click', async () => {
               try {
-                await dbService.compactDatabase();
+                await dbService.getLocalDatabase().compact();
                 alert('Database compattato con successo.');
               } catch (error) {
                 alert(`Errore durante la compattazione del database: ${error.message}`);
