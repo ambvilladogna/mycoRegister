@@ -595,7 +595,7 @@ describe('LoginComponent: login required messages', () => {
     it('a login requested during app startup (before the component existed) is shown by init()', async () => {
         const dom = fakeDocument();
         const login = component({ isAuthenticated: () => false, getLoginRequiredReason: () => 'refresh-rejected' }, new AuthEvents());
-        login.setupDOMreferences = () => { };
+        login.setupDOMListeners = () => { };
         login.updateLoginVisibility = () => { };
         login.init();
         assert.equal(dom.error.hidden, false);
@@ -604,13 +604,13 @@ describe('LoginComponent: login required messages', () => {
     it('init() shows no message when the user is authenticated or no login is needed', async () => {
         let dom = fakeDocument();
         let login = component({ isAuthenticated: () => true, getLoginRequiredReason: () => 'session-expired' }, new AuthEvents());
-        login.setupDOMreferences = () => { }; login.updateLoginVisibility = () => { };
+        login.setupDOMListeners = () => { }; login.updateLoginVisibility = () => { };
         login.init();
         assert.equal(dom.error.hidden, true);
 
         dom = fakeDocument();
         login = component({ isAuthenticated: () => false, getLoginRequiredReason: () => null }, new AuthEvents());
-        login.setupDOMreferences = () => { }; login.updateLoginVisibility = () => { };
+        login.setupDOMListeners = () => { }; login.updateLoginVisibility = () => { };
         login.init();
         assert.equal(dom.error.hidden, true);
     });

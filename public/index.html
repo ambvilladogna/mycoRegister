@@ -41,13 +41,13 @@
                 <form id="auth-login-form" class="auth-form active">
                     <div class="auth-form-group">
                         <label for="auth-login-username">Email o nome utente</label>
-                        <input type="text" id="auth-login-username" name="authEmail" required>
+                        <input type="text" id="auth-login-username" name="authEmail" required autocomplete="username">
                     </div>
 
                     <div class="auth-form-group">
                         <label for="auth-login-password">Password</label>
                         <div class="auth-password-field">
-                            <input type="password" id="auth-login-password" name="authPassword" required>
+                            <input type="password" id="auth-login-password" name="authPassword" required autocomplete="current-password">
                             <button type="button" id="toggle-login-password" class="auth-password-toggle">
                                 Mostra
                             </button>
@@ -62,15 +62,15 @@
                 </form>
 
                 <!-- Register Form -->
-                <form id="auth-register-form" class="auth-form" autocomplete="off">
+                <form id="auth-register-form" class="auth-form">
                     <div class=" auth-form-group">
                         <label for="auth-register-name">Nome utente</label>
-                        <input type="text" id="auth-register-name" name="authName" required autocomplete="off">
+                        <input type="text" id="auth-register-name" name="authName" required autocomplete="username">
                     </div>
 
                     <div class="auth-form-group">
                         <label for="auth-register-email">Indirizzo email</label>
-                        <input type="email" id="auth-register-email" name="authEmail" required autocomplete="off">
+                        <input type="email" id="auth-register-email" name="authEmail" required autocomplete="email">
                     </div>
 
                     <div class="auth-form-group">
@@ -88,7 +88,7 @@
                         <label for="auth-confirm-password">Conferma Password</label>
                         <div class="auth-password-field">
                             <input type="password" id="auth-confirm-password" name="authConfirmPassword" required
-                                minlength="8">
+                                minlength="8" autocomplete="new-password">
                             <button type="button" id="toggle-confirm-password" class="auth-password-toggle">
                                 Mostra
                             </button>

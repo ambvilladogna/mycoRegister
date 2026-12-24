@@ -2,6 +2,7 @@
 
 import { showView, currentView } from '../utils/views.js';
 import ModalUtils from '../utils/modal.js';
+import { bindPasswordToggles } from '../utils/passwordToggle.js';
 
 // Why a new login is needed (detail.reason of auth:needs-login)
 const LOGIN_REQUIRED_MESSAGES = {
@@ -9,120 +10,65 @@ const LOGIN_REQUIRED_MESSAGES = {
   'refresh-rejected': 'La sessione non è più valida sul server. Effettua di nuovo il login.'
 };
 
+// Formats checked before asking the server to create an account
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// 3-20 letters, digits, . _ - ; the last three neither first, last nor doubled
+const USERNAME_PATTERN = /^(?!.*[._-]{2})[a-zA-Z0-9][a-zA-Z0-9._-]{1,18}[a-zA-Z0-9]$/;
+
+const byId = id => document.getElementById(id);
+
 class LoginComponent {
   constructor(config) {
     this.authService = config.authService;
     this.authEvents = config.authEvents;
     this.connectionService = config.connectionService;
-    this.authContainer = null;
-    //  this.init();
+    this.resetPending = false;
   }
 
   init() {
-    // console.log('Initializing LoginComponent...');
-    // Wait for DOM to be fully loaded
-    // Set up references to the DOM elements
-    this.setupDOMreferences();
+    this.setupDOMListeners();
     // Initial UI state based on current auth status
     this.updateLoginVisibility();
     // A login may already have been requested while the app was starting up
     if (!this.authService.isAuthenticated()) {
       this.showLoginRequired(this.authService.getLoginRequiredReason());
     }
-    // Set up auth event listeners
     this.setupAuthListeners();
   }
 
-  setupDOMreferences() {
-    // Get references to DOM elements
-    this.authContainer = document.getElementById('auth-container');
-    if (!this.authContainer) console.error('Auth container not found in the DOM');
-    const authToggleLogin = document.getElementById('auth-toggle-login');
-    if (!authToggleLogin)
-      console.error('Toggle login button not found in the DOM');
-    else
-      authToggleLogin.addEventListener('click', (e) => this.showForm('login'));
-    const authToggleRegister = document.getElementById('auth-toggle-register');
-    if (!authToggleRegister)
-      console.error('Toggle register button not found in the DOM');
-    else
-      authToggleRegister.addEventListener('click', (e) => this.showForm('register'));
-    const authLoginForm = document.getElementById('auth-login-form');
-    if (!authLoginForm)
-      console.error('Auth login form not found in the DOM');
-    else
-      authLoginForm.addEventListener('submit', (e) => this.handleLogin(e));
-    const toggleLoginPassword = document.getElementById('toggle-login-password');
-    if (!toggleLoginPassword)
-      console.error('Toggle login password not found in the DOM');
-    else
-      toggleLoginPassword.addEventListener('click', (e) => this.togglePassword('login'));
-    const authRegisterForm = document.getElementById('auth-register-form');
-    if (!authRegisterForm)
-      console.error('Auth register form not found in the DOM');
-    else
-      authRegisterForm.addEventListener('submit', (e) => this.handleRegister(e));
-    const toggleRegisterPassword = document.getElementById('toggle-register-password');
-    if (!toggleRegisterPassword)
-      console.error('Toggle login password not found in the DOM');
-    else
-      toggleRegisterPassword.addEventListener('click', (e) => this.togglePassword('register'));
-    const toggleConfirmPassword = document.getElementById('toggle-confirm-password');
-    if (!toggleConfirmPassword)
-      console.error('Toggle login password not found in the DOM');
-    else
-      toggleConfirmPassword.addEventListener('click', (e) => this.togglePassword('confirm'));
-    const authForgotPassword = document.getElementById('auth-forgot-password');
-    if (!authForgotPassword)
-      console.error('Toggle login password not found in the DOM');
-    else
-      authForgotPassword.addEventListener('click', (e) => this.forgotPassword(e));
+  setupDOMListeners() {
+    byId('auth-toggle-login').addEventListener('click', () => this.showForm('login'));
+    byId('auth-toggle-register').addEventListener('click', () => this.showForm('register'));
+    byId('auth-login-form').addEventListener('submit', e => this.handleLogin(e));
+    byId('auth-register-form').addEventListener('submit', e => this.handleRegister(e));
+    byId('auth-forgot-password').addEventListener('click', e => this.forgotPassword(e));
+    bindPasswordToggles(byId('auth-container'));
   }
 
   setupAuthListeners() {
-    // Listen for authentication events from the auth service
-    this.authEvents.on(this.authEvents.eventTypes.AUTHENTICATED, async () => {
-      this.hideAuthContainer();
-    });
-    this.authEvents.on(this.authEvents.eventTypes.UNAUTHENTICATED, async () => {
-      this.showAuthContainer();
-    });
-    this.authEvents.on(this.authEvents.eventTypes.NEEDS_LOGIN, async (payload) => {
-      this.showLoginRequired(payload.detail.reason);
-    });
-    this.authEvents.on(this.authEvents.eventTypes.LOGIN_SUCCESS, async () => {
-      this.loginSuccess();
-    });
-    this.authEvents.on(this.authEvents.eventTypes.LOGIN_FAILED, async (payload) => {
-      this.loginFail(payload.detail);
-    });
-    this.authEvents.on(this.authEvents.eventTypes.PASSWORD_RESET_SUCCESS, async (payload) => {
-      this.showMessage(payload.detail.message, 'success');
-    });
-    this.authEvents.on(this.authEvents.eventTypes.PASSWORD_RESET_FAILED, async (payload) => {
-      this.showMessage(payload.detail.error, 'error');
-    });
-    this.authEvents.on(this.authEvents.eventTypes.REGISTRATION_SUCCESS, async (payload) => {
-      this.showMessage(payload.detail.message, 'success');
-    });
-    this.authEvents.on(this.authEvents.eventTypes.REGISTRATION_FAILED, async (payload) => {
-      this.showMessage(payload.detail.error, 'error');
-    });
+    const types = this.authEvents.eventTypes;
+    const on = (type, handler) => this.authEvents.on(type, event => handler(event.detail));
+
+    on(types.AUTHENTICATED, () => this.hideAuthContainer());
+    on(types.UNAUTHENTICATED, () => this.showAuthContainer());
+    on(types.NEEDS_LOGIN, detail => this.showLoginRequired(detail.reason));
+    on(types.LOGIN_SUCCESS, () => this.loginSuccess());
+    on(types.LOGIN_FAILED, detail => this.showMessage(detail.error, 'error'));
+    on(types.PASSWORD_RESET_SUCCESS, detail => this.showMessage(detail.message, 'success'));
+    on(types.PASSWORD_RESET_FAILED, detail => this.showMessage(detail.error, 'error'));
+    on(types.REGISTRATION_SUCCESS, detail => this.registrationSuccess(detail.message));
+    on(types.REGISTRATION_FAILED, detail => this.showMessage(detail.error, 'error'));
   }
 
   updateLoginVisibility() {
-    // Check current auth status and update UI accordingly
-    if (this.authService.isAuthenticated()) {
-      this.hideAuthContainer();
-    } else {
-      this.showAuthContainer();
-    }
+    if (this.authService.isAuthenticated()) this.hideAuthContainer();
+    else this.showAuthContainer();
   }
 
   showAuthContainer() {
     ModalUtils.closeAll(); // they would stay on top of the login screen
     showView('auth');
-    document.getElementById('auth-login-username')?.focus();
+    byId('auth-login-username')?.focus();
   }
 
   hideAuthContainer() {
@@ -131,12 +77,15 @@ class LoginComponent {
   }
 
   loginSuccess() {
-    document.getElementById('auth-login-password').value = "";
+    byId('auth-login-password').value = '';
     this.hideMessages();
   }
 
-  loginFail(payload) {
-    this.showMessage(payload.error, 'error');
+  // the account exists now: leave no passwords behind and go to the login tab
+  registrationSuccess(message) {
+    byId('auth-register-form').reset();
+    this.showForm('login');
+    this.showMessage(message, 'success');
   }
 
   showLoginRequired(reason) {
@@ -145,129 +94,91 @@ class LoginComponent {
   }
 
   showForm(formType) {
-    // Update toggle buttons
-    document.querySelectorAll('.auth-toggle-btn').forEach(btn => {
-      btn.classList.remove('active');
-    });
-    document.getElementById(`auth-toggle-${formType}`).classList.add('active');
-
-    // Hide all forms
-    document.querySelectorAll('.auth-form').forEach(form => {
-      form.classList.remove('active');
-    });
-
-    // Show selected form
-    document.getElementById(`auth-${formType}-form`).classList.add('active');
-
-    // Clear messages
-    this.hideMessages();
-  }
-
-  togglePassword(fieldId) {
-    const field = document.getElementById(`auth-${fieldId}-password`);
-    const button = field.nextElementSibling;
-
-    if (field.type === 'password') {
-      field.type = 'text';
-      button.textContent = 'Nascondi';
-    } else {
-      field.type = 'password';
-      button.textContent = 'Mostra';
+    for (const button of document.querySelectorAll('.auth-toggle-btn')) {
+      button.classList.toggle('active', button.id === `auth-toggle-${formType}`);
     }
+    for (const form of document.querySelectorAll('.auth-form')) {
+      form.classList.toggle('active', form.id === `auth-${formType}-form`);
+    }
+    this.hideMessages();
   }
 
   showMessage(message, type) {
     this.hideMessages();
-    const messageEl = document.getElementById(`auth-${type}-message`);
-    messageEl.textContent = message;
-    messageEl.classList.toggle('hidden', false);
+    const element = byId(`auth-${type}-message`);
+    element.textContent = message;
+    element.classList.toggle('hidden', false);
   }
 
   hideMessages() {
-    document.getElementById('auth-success-message').classList.toggle('hidden', true);
-    document.getElementById('auth-error-message').classList.toggle('hidden', true);
+    byId('auth-success-message').classList.toggle('hidden', true);
+    byId('auth-error-message').classList.toggle('hidden', true);
+  }
+
+  // Keeps the submit button disabled while the request runs (no double submits).
+  // Outcomes are reported through this.authEvents
+  async whileSubmitting(form, request) {
+    const button = form.querySelector('button[type="submit"]');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      await request();
+    } finally {
+      button.disabled = false;
+    }
   }
 
   async handleLogin(event) {
     event.preventDefault();
-
-    const username = document.getElementById('auth-login-username').value.trim();
-    const password = document.getElementById('auth-login-password').value;
-
-    // Simple regex for email validation
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    // Simple regex for username: letters, numbers, underscores, hyphens, dots, 3-20 chars
-    const usernamePattern = /^(?!.*[._-]{2})[a-zA-Z0-9](?:[a-zA-Z0-9._-]{1,18}[a-zA-Z0-9])?$/;
-    if (!(username && password) ||
-      (!emailPattern.test(username) && !usernamePattern.test(username))) {
-      this.showMessage('Inserisci un indirizzo email valido o il nome utente.', 'error');
+    const username = byId('auth-login-username').value.trim();
+    const password = byId('auth-login-password').value;
+    // no format rules here: whether the account exists is for the server to say
+    if (!username || !password) {
+      this.showMessage('Inserisci nome utente (o email) e password.', 'error');
       return;
     }
-
-    // prevent double submits while the request runs
-    const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
-    if (submitBtn) submitBtn.disabled = true;
-    try {
-      await this.authService.handleLogin(username, password);
-      // error handling is done via this.authEvents
-    } finally {
-      if (submitBtn) submitBtn.disabled = false;
-    }
+    await this.whileSubmitting(event.currentTarget,
+      () => this.authService.handleLogin(username, password));
   }
 
   async forgotPassword(event) {
     event.preventDefault();
-
-    const username = document.getElementById('auth-login-username').value.trim();
-
-    // Simple regex for email validation
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    // Simple regex for username: letters, numbers, underscores, hyphens, dots, 3-20 chars
-    const usernamePattern = /^(?!.*[._-]{2})[a-zA-Z0-9](?:[a-zA-Z0-9._-]{1,18}[a-zA-Z0-9])?$/;
-    if (!(username) ||
-      (!emailPattern.test(username) && !usernamePattern.test(username))) {
-      this.showMessage('Inserisci un indirizzo email valido o il nome utente.', 'error');
+    if (this.resetPending) return;
+    const username = byId('auth-login-username').value.trim();
+    if (!username) {
+      this.showMessage('Inserisci nome utente o email, poi richiedi il reset.', 'error');
       return;
     }
-
-    await this.authService.passwordReset(username);
-    // success and error handling is done via this.authEvents
+    this.resetPending = true;
+    this.showMessage('Invio della richiesta in corso…', 'success');
+    try {
+      await this.authService.passwordReset(username);
+    } finally {
+      this.resetPending = false;
+    }
   }
 
   async handleRegister(event) {
     event.preventDefault();
+    const name = byId('auth-register-name').value.trim();
+    const email = byId('auth-register-email').value.trim();
+    const password = byId('auth-register-password').value;
 
-    const name = document.getElementById('auth-register-name').value.trim();
-    const email = document.getElementById('auth-register-email').value.trim();
-    const password = document.getElementById('auth-register-password').value;
-    const confirmPassword = document.getElementById('auth-confirm-password').value;
-    // const terms = formData.get('terms');
-
-    // Validate mane and email
-    // Simple regex for email validation
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    // Simple regex for username: letters, numbers, underscores, hyphens, dots, 3-20 chars
-    const namePattern = /^(?!.*[._-]{2})[a-zA-Z0-9](?:[a-zA-Z0-9._-]{1,18}[a-zA-Z0-9])?$/;
-    if (!name || !email ||
-      !emailPattern.test(email) || !namePattern.test(name)) {
-      this.showMessage('Inserisci un indirizzo email valido o il nome utente.', 'error');
+    let problem = null;
+    if (!USERNAME_PATTERN.test(name)) {
+      problem = 'Nome utente non valido: da 3 a 20 lettere, numeri o . _ - (non all’inizio, alla fine o consecutivi).';
+    } else if (!EMAIL_PATTERN.test(email)) {
+      problem = 'Indirizzo email non valido.';
+    } else if (password !== byId('auth-confirm-password').value) {
+      problem = 'Le password non corrispondono.';
+    }
+    if (problem) {
+      this.showMessage(problem, 'error');
       return;
     }
 
-    // Validate passwords match
-    if (password !== confirmPassword) {
-      this.showMessage('Le password non corrispondono.', 'error');
-      return;
-    }
-
-    // Validate terms acceptance
-    // if (!terms) {
-    //   this.showMessage('Please accept the Terms of Service.', 'error');
-    //   return;
-    // }
-
-    await this.authService.handleRegistration(name, email, password);
-    // success and error handling is done via this.authEvents
+    await this.whileSubmitting(event.currentTarget,
+      () => this.authService.handleRegistration(name, email, password));
   }
 }
 
