@@ -1,6 +1,7 @@
 // login.js - Component for handling login UI visibility
 
 import { showView, currentView } from '../utils/views.js';
+import ModalUtils from '../utils/modal.js';
 
 // Why a new login is needed (detail.reason of auth:needs-login)
 const LOGIN_REQUIRED_MESSAGES = {
@@ -119,6 +120,7 @@ class LoginComponent {
   }
 
   showAuthContainer() {
+    ModalUtils.closeAll(); // they would stay on top of the login screen
     showView('auth');
     document.getElementById('auth-login-username')?.focus();
   }
@@ -237,8 +239,8 @@ class LoginComponent {
 
     const name = document.getElementById('auth-register-name').value.trim();
     const email = document.getElementById('auth-register-email').value.trim();
-    const password = document.getElementById('auth-register-password').value.trim();
-    const confirmPassword = document.getElementById('auth-confirm-password').value.trim();
+    const password = document.getElementById('auth-register-password').value;
+    const confirmPassword = document.getElementById('auth-confirm-password').value;
     // const terms = formData.get('terms');
 
     // Validate mane and email

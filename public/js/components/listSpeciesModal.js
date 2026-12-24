@@ -7,6 +7,10 @@ const cssUrl = new URL('/css/species-report.css', window.location.origin).href;
 
 const THUNDERFOREST_API_KEY = __THUNDERFOREST_API_KEY__;
 
+// Database strings are text in the report, never markup
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g,
+  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
 const listSpeciesModal = {
   // Hook for autocomplete values - to be implemented
   getLocalityAutocomplete: async function () {
@@ -137,8 +141,8 @@ const listSpeciesModal = {
         <div class="header">
             <h1>Lista Specie Fungine</h1>
             <p>Campioni raccolti ${dateRange}</p>
-            ${localities.length > 0 ? `<p>Raccolti in località: ${localities.join(' - ')}</p>` : ''}
-            ${collectors.length > 0 ? `<p>Raccolti da ${collectors.join(', ')}</p>` : ''}
+            ${localities.length > 0 ? `<p>Raccolti in località: ${escapeHtml(localities.join(' - '))}</p>` : ''}
+            ${collectors.length > 0 ? `<p>Raccolti da ${escapeHtml(collectors.join(', '))}</p>` : ''}
         </div>
 
         <div class="stats">
@@ -151,7 +155,7 @@ const listSpeciesModal = {
       if (sp.currentName && sp.currentName !== sp.fullName) {
         synonymInfo = `
                         <div class="synonym-info">
-                            <span class="synonym-label">Sinonimo di:</span><i> ${sp.currentName}</i> ${sp.currentAuth ? ` ${sp.currentAuth}` : ''}
+                            <span class="synonym-label">Sinonimo di:</span><i> ${escapeHtml(sp.currentName)}</i> ${sp.currentAuth ? ` ${escapeHtml(sp.currentAuth)}` : ''}
                         </div>
                     `;
       }
@@ -159,12 +163,12 @@ const listSpeciesModal = {
       return `
                     <div class="species-item">
                         <div class="species-name">
-                            <span class="genus">${sp.genus}</span> 
-                            <span class="species">${sp.species}</span>
-                            ${sp.authority ? ` ${sp.authority}` : ''}
+                            <span class="genus">${escapeHtml(sp.genus)}</span> 
+                            <span class="species">${escapeHtml(sp.species)}</span>
+                            ${sp.authority ? ` ${escapeHtml(sp.authority)}` : ''}
                         </div>
                         <div class="species-lineage">
-                            ${sp.lineage || ''}
+                            ${escapeHtml(sp.lineage)}
                         </div>
                         ${synonymInfo}
                     </div>
@@ -647,7 +651,13 @@ const listSpeciesModal = {
             const blob = new Blob([htmlContent], { type: 'text/html' });
             const url = URL.createObjectURL(blob);
 
-            window.open(url, '_blank');
+            // Some browsers block a window opened after an await: offer a link instead
+            messageDiv.textContent = '';
+            if (!window.open(url, '_blank')) {
+              const link = Object.assign(document.createElement('a'), { href: url, target: '_blank', textContent: 'Apri il report' });
+              messageDiv.className = '';
+              messageDiv.append(link);
+            }
           } catch (error) {
             messageDiv.className = 'modal-error';
             messageDiv.textContent = error.message || 'Errore durante l\'esecuzione della query.';

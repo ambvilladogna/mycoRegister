@@ -65,6 +65,11 @@ function create(title, populate) {
     };
 }
 
-const ModalUtils = { create };
+// Closes every open modal (e.g. when the session ends)
+function closeAll() {
+    [...open].reverse().forEach(close => close());
+}
+
+const ModalUtils = { create, closeAll };
 
 export default ModalUtils;

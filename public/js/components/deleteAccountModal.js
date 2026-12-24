@@ -35,7 +35,7 @@ const deleteAccountModal = {
       if (submitBtn) {
         submitBtn.addEventListener('click', async (event) => {
           event.preventDefault();
-          const password = modalBody.querySelector('#password').value.trim();
+          const password = modalBody.querySelector('#password').value;
           const messageDiv = modalBody.querySelector('#modal-message');
           messageDiv.textContent = '';
           messageDiv.className = 'modal-error';

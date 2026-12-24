@@ -42,9 +42,9 @@ const changePasswordModal = {
       if (submitBtn) {
         submitBtn.addEventListener('click', async (event) => {
           event.preventDefault();
-          const currentPassword = modalBody.querySelector('#current-password').value.trim();
-          const newPassword = modalBody.querySelector('#new-password').value.trim();
-          const confirmPassword = modalBody.querySelector('#confirm-password').value.trim();
+          const currentPassword = modalBody.querySelector('#current-password').value;
+          const newPassword = modalBody.querySelector('#new-password').value;
+          const confirmPassword = modalBody.querySelector('#confirm-password').value;
           const messageDiv = modalBody.querySelector('#modal-message');
           messageDiv.textContent = '';
           messageDiv.className = 'modal-error';

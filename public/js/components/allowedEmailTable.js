@@ -16,7 +16,7 @@ const editAllowedEmailModal = {
                   </div>
                   <div class="form-group">
                     <label for="emailNotes">Note:</label>
-                    <input type="text" id="emailNotes" name="notes" required>
+                    <input type="text" id="emailNotes" name="notes">
                   </div>
                   <div class="btnColumn">
                       <button type="submit" class="btn primary maxWidth">Salva</button>
@@ -79,8 +79,10 @@ const allowedEmailTableComponent = {
     this.editButton = document.getElementById('edit-allowed-btn');
     this.deleteButton = document.getElementById('delete-allowed-btn');
     this.noRecordsMessage = document.getElementById('allowed-email-message');
+    this.errorMessage = document.getElementById('allowed-email-error');
 
     // Component state
+    this.all = [];
     this.alloweds = [];
     this.selectedId = null;
     this.isLoading = true;
@@ -154,28 +156,31 @@ const allowedEmailTableComponent = {
     this.tableHead.addEventListener('click', this.handleHeaderClick.bind(this));
   },
 
-  loadAllowedEmails: async function (searchTerm = '') {
+  // Fetch the list from the server; searching and sorting work on the fetched copy
+  reload: async function () {
+    const request = this.lastRequest = (this.lastRequest || 0) + 1;
     this.setLoading(true);
+    this.showError('');
 
     try {
-      const term = searchTerm.toLowerCase();
-      const all = (await adminService.getAllowedEmails()).data;
-      this.alloweds = term
-        ? all.filter(item => item.email.toLowerCase().includes(term) || item.notes?.toLowerCase().includes(term))
-        : all;
-
-      // Sort the data
-      this.sortData();
-
-      // Render the data
-      this.renderTable();
+      const { data } = await adminService.getAllowedEmails();
+      if (request !== this.lastRequest) return; // overtaken by a newer reload
+      this.all = data;
+      this.applyFilter();
     } catch (error) {
       console.error('Error loading alloweds:', error);
       this.showError('Errore durante il caricamento delle email autorizzate. Prova ancora.');
     } finally {
       this.setLoading(false);
     }
+  },
 
+  applyFilter: function () {
+    const term = this.searchInput.value.trim().toLowerCase();
+    this.alloweds = this.all.filter(item =>
+      item.email.toLowerCase().includes(term) || (item.notes || '').toLowerCase().includes(term));
+    this.sortData();
+    this.renderTable();
   },
 
   sortData: function () {
@@ -287,10 +292,10 @@ const allowedEmailTableComponent = {
     }
   },
 
+  // An empty message hides the error line
   showError: function (message) {
-    // In a real app, you might want to show an error message to the user
-    console.error(message);
-    // Example implementation could add a toast notification or alert
+    this.errorMessage.textContent = message;
+    this.errorMessage.classList.toggle('hidden', !message);
   },
 
   getSelectedLine: function () {
@@ -300,10 +305,8 @@ const allowedEmailTableComponent = {
 
   // Event Handlers
 
-  handleSearch: function (event) {
-    const searchTerm = event.target.value.trim();
-    // Debounce this in a real application
-    this.loadAllowedEmails(searchTerm);
+  handleSearch: function () {
+    this.applyFilter();
   },
 
   handleHeaderClick: function (event) {
@@ -371,26 +374,14 @@ const allowedEmailTableComponent = {
       try {
         await adminService.removeAllowedEmail(selectedSample.email);
 
-        // Remove from local array
-        this.alloweds = this.alloweds.filter(sample => sample._id !== selectedSample._id);
-
-        // Clear selection
-        this.selectedId = null;
-        this.editButton.disabled = true;
-        this.deleteButton.disabled = true;
-
-        // Re-render table
-        this.renderTable();
+        this.showError('');
+        this.all = this.all.filter(item => item._id !== selectedSample._id);
+        this.applyFilter();
       } catch (error) {
         console.error('Error deleting allowed email:', error);
         this.showError('Errore durante rimozione di una email autorizzata. Prova ancora.');
       }
     }
-  },
-
-  // Reload the list, keeping the current search
-  reload: function () {
-    return this.loadAllowedEmails(this.searchInput.value.trim());
   },
 
   // Utility functions
