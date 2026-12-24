@@ -3,7 +3,6 @@
 // uses /js/services/auth/auth.events.js';
 // uses /js/services/auth/auth.service.js';
 
-import { spinner } from './spinner.js';
 
 // The following line is modified by the build process.
 const version = __APP_VERSION__;
@@ -105,17 +104,14 @@ const Footer = {
         case 'change':
           statusText.textContent = 'Sinc.';
           syncStatus.classList.add('active');
-          spinner.startSpinner();
           break;
         case 'error':
           statusText.textContent = 'Err. sinc.';
           syncStatus.classList.add('active');
-          spinner.stopSpinner();
           break;
         default:
           statusText.textContent = '';
           syncStatus.classList.remove('active');
-          spinner.stopSpinner();
           break;
       }
     });

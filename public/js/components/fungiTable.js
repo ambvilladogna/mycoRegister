@@ -350,7 +350,7 @@ class FungiTableComponent {
     // count the load sequence to avoid race conditions with async calls
     const seq = ++this.loadSeq;
     this.setLoading(true);
-    spinner.startSpinner();
+    const stopSpinner = spinner.start();
     this.docsCount.textContent = 'Caricamento campioni...';
 
     try {
@@ -387,7 +387,7 @@ class FungiTableComponent {
       this.showError("Errore durante il caricamento dati. Prova ancora.");
       this.docsCount.textContent = `Errore. 'loadFungiSamples': ${error.message}`;
     } finally {
-      spinner.stopSpinner();
+      stopSpinner();
       this.setLoading(false);
     }
   }

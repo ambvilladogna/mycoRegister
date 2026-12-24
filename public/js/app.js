@@ -7,9 +7,9 @@ async function initializeApp() {
             document.addEventListener('DOMContentLoaded', resolve);
         });
     }
+    spinner.init();
+    const stopSpinner = spinner.start();
     try {
-        spinner.init();
-        spinner.startSpinner();
         // import all necessary modules dynamically
         const { OnlineService } = await import("./services/connection.js");
         const { Header } = await import("./components/header.js");
@@ -52,11 +52,10 @@ async function initializeApp() {
         console.log('Footer initialized');
         loginComponent.init();
         console.log('Login component initialized');
-
-        spinner.stopSpinner();
     } catch (error) {
         console.error('Failed to initialize app:', error);
-        spinner.stopSpinner();
+    } finally {
+        stopSpinner();
     }
 }
 

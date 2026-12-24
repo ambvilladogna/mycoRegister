@@ -1,34 +1,22 @@
+// Full-page busy indicator. Each start() returns its own stop function: the spinner stays
+// while anyone is still busy, and calling a stop twice does no harm.
 const spinner = {
-    init: function () {
-        this.spinnerCounter = 0;
-        this.spinner = document.getElementById('spinner');
-        this.counterDisplay = document.getElementById('counter');
-        this.visibleDisplay = document.getElementById('visible');
-
+    init() {
+        this.count = 0;
+        this.element = document.getElementById('spinner');
+        this.element.classList.add('hidden');
     },
 
-    startSpinner: function () {
-        this.spinnerCounter++;
-
-        if (this.spinnerCounter === 1) {
-            this.spinner.classList.remove('hidden');
-        }
-    },
-
-    stopSpinner: function () {
-        if (this.spinnerCounter > 0) {
-            this.spinnerCounter--;
-
-            if (this.spinnerCounter === 0) {
-                this.spinner.classList.add('hidden');
-            }
-        }
-    },
-
-    resetCounter: function () {
-        this.spinnerCounter = 0;
-        this.spinner.classList.add('hidden');
+    start() {
+        this.count++;
+        this.element.classList.remove('hidden');
+        let stopped = false;
+        return () => {
+            if (stopped) return;
+            stopped = true;
+            if (--this.count === 0) this.element.classList.add('hidden');
+        };
     }
-}
+};
 
-export { spinner }
+export { spinner };
