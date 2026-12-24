@@ -159,11 +159,11 @@ describe('AuthService: refreshTokenSilently', () => {
         assert.equal(calls[0].headers.authorization, undefined);
         assert.equal(await service.getToken(), 'T2');
     });
-    it('the new token is readable when refresh-success is dispatched, before authenticated/sync-online', async () => {
+    it('the new token is readable when authenticated / sync-online are dispatched', async () => {
         const { service, log, types } = await setup({ handler: ok, session: storedSession() });
         service.syncOnline = false;
         await service.refreshTokenSilently();
-        assert.deepEqual(types(), ['auth:refresh-success', 'auth:authenticated', 'auth:sync-online']);
+        assert.deepEqual(types(), ['auth:authenticated', 'auth:sync-online']);
         for (const event of log) assert.equal(event.token, 'T2', event.type);
     });
     it('emits sync-online only on an offline -> online transition', async () => {
@@ -171,7 +171,7 @@ describe('AuthService: refreshTokenSilently', () => {
         c.service.syncOnline = true;
         await c.service.refreshTokenSilently();
         assert.ok(!c.types().includes('auth:sync-online'));
-        assert.deepEqual(c.types(), ['auth:refresh-success', 'auth:authenticated']);
+        assert.deepEqual(c.types(), ['auth:authenticated']);
     });
     it('401: unauthenticated, sync-offline, needs-login (in this order) and everything cleared', async () => {
         const { service, types, authStorage } = await setup({ handler: () => ({ status: 401, body: {} }), session: storedSession() });
@@ -362,7 +362,7 @@ describe('AuthService: cold start', () => {
         assert.equal(calls[0].body, '{}');
         assert.equal(service.isSyncOnline(), true);
         assert.equal(await service.getToken(), 'T9');
-        assert.deepEqual(types(), ['auth:authenticated', 'auth:sync-offline', 'auth:refresh-success', 'auth:authenticated', 'auth:sync-online']);
+        assert.deepEqual(types(), ['auth:authenticated', 'auth:sync-offline', 'auth:authenticated', 'auth:sync-online']);
         assert.equal(log.filter(e => e.type === 'auth:sync-online').length, 1);
     });
     it('a hanging refresh times out: still authenticated (offline), session kept', async () => {

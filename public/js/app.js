@@ -33,7 +33,7 @@ async function initializeApp() {
         const authService = await AuthService.create({ connectionService, authStorage, authEvents });
         console.log('AuthService initialized');
         const loginComponent = await new LoginComponent({ authService, authEvents, connectionService });
-        const dbService = await new DatabaseService({ fungiSampleModel, connectionService, authService, authEvents });
+        const dbService = await new DatabaseService({ authService, authEvents });
         console.log('DatabaseService instance created');
         await dbService.init();
         const dbCrud = await new DbCrud({ dbService });

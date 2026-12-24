@@ -8,7 +8,6 @@ class AuthEvents {
             NEEDS_LOGIN: 'auth:needs-login',
             LOGIN_SUCCESS: 'auth:login-success',
             LOGIN_FAILED: 'auth:login-failed',
-            REFRESH_SUCCESS: 'auth:refresh-success',
             REGISTRATION_SUCCESS: 'auth:registration-success',
             REGISTRATION_FAILED: 'auth:registration-failed',
             PASSWORD_RESET_SUCCESS: 'auth:password-reset-success',

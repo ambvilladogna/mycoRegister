@@ -9,9 +9,17 @@ class FakePouchDB {
     static syncs = [];
     static reset() { FakePouchDB.syncs = []; }
     static plugin() {}
-    constructor(name) { this.name = name; }
+    constructor(name, options) { this.name = name; this.options = options; }
     sync() {
-        const handle = { cancelled: false, on() { return handle; }, cancel() { handle.cancelled = true; } };
+        const handlers = {};
+        const handle = {
+            cancelled: false,
+            remote: arguments[0],
+            on(event, fn) { handlers[event] = fn; return handle; },
+            // like PouchDB, a cancelled sync emits nothing more
+            emit(event, arg) { if (!handle.cancelled) handlers[event]?.(arg); },
+            cancel() { handle.cancelled = true; }
+        };
         FakePouchDB.syncs.push(handle);
         return handle;
     }
@@ -41,7 +49,7 @@ async function boot({ session = storedSession(), online = true, handler, config 
     const authEvents = new AuthEvents();
     // like app.js: the auth service first, the app starts while its background refresh is running
     const authService = await AuthService.create({ connectionService: connection, authStorage: new AuthStorage(), authEvents, ...config });
-    const dbService = new DatabaseService({ fungiSampleModel: {}, connectionService: connection, authService, authEvents });
+    const dbService = new DatabaseService({ authService, authEvents, ...config });
     await dbService.init();
     // count the calls themselves, not only the syncs they end up creating (startSync dedupes)
     const startCalls = { count: 0 };
@@ -69,6 +77,7 @@ afterEach(async () => {
         assert.equal(startCalls.count, started(), `startSync() was called ${startCalls.count} times for ${started()} sync(s)`);
         authService.scheduleRefreshRetry = () => {};
         await authService.clearRefreshTimeout();
+        dbService.stopSync();
         clearTimeout(dbService.syncDebounceTimeout);
     }
 });
@@ -173,12 +182,12 @@ describe('a running sync stays alive', () => {
         assert.equal(started(), 1);
         return ctx;
     }
-    it('token refresh at expiry-2min: the sync is rebuilt with the new token, one live sync', async () => {
+    it('token refresh at expiry-2min: the running sync is left alone', async () => {
         const { authService } = await running();
         assert.equal(await authService.refreshTokenSilently(), true);
         await wait(30);
         assert.equal(live(), 1);
-        assert.equal(started(), 2);
+        assert.equal(started(), 1);
     });
     it('connection lost and restored: sync stops, then exactly one new sync (no refresh needed)', async () => {
         const { connection, calls } = await running();
@@ -199,5 +208,59 @@ describe('a running sync stays alive', () => {
             await wait(30);
             assert.equal(live(), 1, `round ${i}`);
         }
+    });
+});
+
+describe('sync failures and races', () => {
+    const last = () => FakePouchDB.syncs.at(-1);
+    const refreshes = calls => calls.filter(c => c.url.endsWith('/refresh-token')).length;
+
+    it('a fatal error does not refresh the token; the sync restarts after a delay', async () => {
+        const { authService, dbService, calls } = await boot({ handler: () => refreshOk(), config: { syncRetryDelays: [40] } });
+        await authService._startupRefresh;
+        await dbService.start();
+        last().emit('error', { status: 403 });
+        assert.equal(dbService.syncState, 'error');
+        await wait(10);
+        assert.equal(started(), 1, 'no immediate restart');
+        await wait(60);
+        assert.equal(started(), 2);
+        assert.equal(live(), 1);
+        assert.equal(refreshes(calls), 1, 'only the startup one');
+    });
+    it('going offline cancels a pending restart', async () => {
+        const { authService, dbService, connection } = await boot({ handler: () => refreshOk(), config: { syncRetryDelays: [30] } });
+        await authService._startupRefresh;
+        await dbService.start();
+        last().emit('error', { status: 403 });
+        await connection.emit('offline');
+        await wait(60);
+        assert.equal(started(), 1);
+        assert.equal(live(), 0);
+    });
+    it('logout while a sync is starting leaves nothing running', async () => {
+        const { authService, dbService, startCalls } = await boot({ handler: () => refreshOk() });
+        await authService._startupRefresh;
+        const starting = dbService.start();
+        await authService.handleLogout();
+        await starting;
+        await wait(20);
+        assert.equal(live(), 0);
+        startCalls.count = started(); // this start was rightly abandoned
+    });
+    it('the remote DB sends the current token and is not rebuilt on a refresh', async () => {
+        let n = 0;
+        const { authService, dbService, calls } = await boot({
+            handler: call => call.url.endsWith('/refresh-token') ? refreshOk(`T${++n}`) : { status: 200, body: {} }
+        });
+        await authService._startupRefresh;
+        await dbService.start();
+        const { fetch: remoteFetch } = last().remote.options;
+        await remoteFetch('http://localhost/db/mycoregister', {});
+        await authService.refreshTokenSilently();
+        await remoteFetch('http://localhost/db/mycoregister', {});
+        const sent = calls.filter(c => c.url.includes('/db/')).map(c => c.headers.authorization);
+        assert.deepEqual(sent, ['Bearer T1', 'Bearer T2']);
+        assert.equal(started(), 1);
     });
 });

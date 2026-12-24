@@ -1,319 +1,133 @@
+// dbService.js - local PouchDB and its live sync with CouchDB
+//
+// One rule: the sync runs if and only if authService.isSyncOnline().
+// AuthService turns login, logout, token refresh and connectivity into SYNC_ONLINE / SYNC_OFFLINE.
+
 import PouchDB from 'pouchdb-browser';
 import find from 'pouchdb-find';
 
 PouchDB.plugin(find);
 
+const SERVER_PATH = '/db';
+
 class DatabaseService extends EventTarget {
     constructor(config) {
         super();
-        this.fungiSampleModel = config.fungiSampleModel;
-        this.connectionService = config.connectionService;
         this.authService = config.authService;
         this.authEvents = config.authEvents;
-        this.localDB = null;
-        this.remoteDB = null;
-        this.syncHandler = null;
-        this._startingSync = false; // Flag to prevent multiple simultaneous sync starts
-        this.serverUrl = '/db';
         this.localDbName = 'inventory_local';
-        this.remoteDbName = null;
-        this.isOnline = this.connectionService.online();
-        this.syncState = 'inactive'; // inactive, active, change, paused, error, complete
+        this.localDB = null;
+        this.syncHandler = null;
+        this.syncState = 'inactive'; // inactive, active, change, paused, error
         this.syncDebounceTimeout = null;
         this.syncDebounceDelay = 300; // ms - prevents rapid state changes
-        this.isRemoteDbInitialized = false;
+
+        // A sync that died with a fatal error is restarted later (last delay is repeated)
+        this.syncRetryDelays = config.syncRetryDelays || [30000, 60000, 120000, 300000];
+        this._syncFailures = 0;
+        this._syncRetryTimeout = null;
+        this._syncRun = 0; // bumped by every start and stop: a start overtaken meanwhile gives up
     }
 
-    registerAuthListeners() {
-        // Initialize or reinitialize DB when auth state changes
-        this.authEvents.on(this.authEvents.eventTypes.SYNC_ONLINE, async () => {
-            // Initialize remote DB with the fetched name
-            await this.initializeRemoteDB();
-
-            // Only start sync if online and remote DB is properly initialized
-            if (this.isOnline && this.isRemoteDbInitialized) {
-                await this.startSync();
-            }
-        });
-
-        this.authEvents.on(this.authEvents.eventTypes.SYNC_OFFLINE, async () => {
-            this.stopSync();
-            this.isRemoteDbInitialized = false;
-        });
-
-        this.authEvents.on(this.authEvents.eventTypes.UNAUTHENTICATED, async () => {
-            this.stopSync();
-            this.remoteDbName = null;
-            this.isRemoteDbInitialized = false;
-        });
-
-        this.authEvents.on(this.authEvents.eventTypes.REFRESH_SUCCESS, async () => {
-            if (this.authService.isSyncOnline()) {
-                // When token is refreshed, we need to reinitialize the remote connection
-                await this.initializeRemoteDB();
-                // Restart sync with new credentials if it was active and we're online
-                if (this.isOnline) {
-                    if (this.syncHandler) {
-                        this.stopSync();
-                        await this.startSync();
-                    } else {
-                        await this.startSync();
-
-                    }
-                }
-            }
-        });
+    async init() {                       // local DB only, call early
+        this.localDB ??= new PouchDB(this.localDbName);
     }
 
-    registerConnectionListeners() {
-        // Handle online state
-        this.connectionService.on('online', async () => {
-            console.log('Connection is now online');
-            this.isOnline = true;
-
-            // If authenticated, start sync when we go online
-            if (this.authService.isAuthenticated() && this.authService.isSyncOnline()) {
-                // Initialize remote DB if needed
-                if (!this.isRemoteDbInitialized) {
-                    await this.initializeRemoteDB();
-                }
-
-                // Only start sync if remote DB is properly initialized
-                if (this.isRemoteDbInitialized) {
-                    await this.startSync();
-                }
-            }
-        });
-
-        // Handle offline state
-        this.connectionService.on('offline', () => {
-            console.log('Connection is now offline');
-            this.isOnline = false;
-
-            // Stop sync when we go offline - we'll continue using local DB
-            this.stopSync();
-
-            // Set state to a special "offline" state rather than "inactive"
-            this.setSyncState('offline', { reason: 'connection_lost' });
-        });
+    async start() {                      // listeners + startup sync, call last
+        this.authEvents.on(this.authEvents.eventTypes.SYNC_ONLINE, () => this.startSync());
+        this.authEvents.on(this.authEvents.eventTypes.SYNC_OFFLINE, () => this.stopSync());
+        if (this.authService.isSyncOnline()) await this.startSync();
     }
 
-    async initializeLocalDB() {
-        if (!this.localDB) {
-            this.localDB = new PouchDB(this.localDbName);
-            console.log(`Local PouchDB initialized with name: ${this.localDbName}`);
-        }
+    getLocalDatabase() {
         return this.localDB;
     }
 
-    async fetchRemoteDbName() {
-        try {
-            // Only attempt to fetch if we're online
-            if (this.authService.isAuthenticated()) {
-                // Get remote DB name from auth service
-                this.remoteDbName = (await this.authService.getSessionInfo()).remoteDbName;
-                console.log(`Fetched remote DB name: ${this.remoteDbName}`);
-                return this.remoteDbName;
-            }
-            return null;
-        } catch (error) {
-            console.error('Error fetching remote DB name:', error);
-        }
-    }
+    async startSync() {
+        if (this.syncHandler) return;
+        clearTimeout(this._syncRetryTimeout);
+        const run = ++this._syncRun;
 
-    async initializeRemoteDB() {
-        // Get current auth token
-        const token = await this.authService.getToken();
+        const session = await this.authService.getSessionInfo();
+        if (run !== this._syncRun || !session?.remoteDbName) return;
 
-        if (!token) {
-            console.error('Cannot initialize remote DB: No authentication token');
-            this.isRemoteDbInitialized = false;
-            return null;
-        }
-
-        // Make sure we have a remote DB name
-        if (!this.remoteDbName) {
-            await this.fetchRemoteDbName();
-            if (!this.remoteDbName) {
-                console.error('Cannot initialize remote DB: No remote database name available');
-                this.isRemoteDbInitialized = false;
-                return null;
-            }
-        }
-
-        // Store the remote DB name for offline use
-        // localStorage.setItem('remoteDbName', this.remoteDbName);
-
-        // Create or reinitialize remote DB connection with auth headers
-        this.remoteDB = new PouchDB(`${window.location.origin}${this.serverUrl}/${this.remoteDbName}`, {
+        // authFetch reads the current access token at each request and refreshes it once on a 401
+        const remoteDB = new PouchDB(`${window.location.origin}${SERVER_PATH}/${session.remoteDbName}`, {
             skip_setup: true,
-            fetch: (url, opts) => {
-                // Add authorization header to each request
-                if (opts.headers instanceof Headers) {
-                    opts.headers.set('Authorization', `Bearer ${token}`);
-                } else {
-                    opts.headers = opts.headers || {};
-                    opts.headers['Authorization'] = `Bearer ${token}`;
-                }
-                return fetch(url, opts);
-            }
+            fetch: (url, opts) => this.authService.authFetch(url, opts)
         });
 
-        console.log(`Remote PouchDB connection initialized with auth token and DB name: ${this.remoteDbName}`);
-        this.isRemoteDbInitialized = true;
-        return this.remoteDB;
+        this.setSyncState('active');
+        this.syncHandler = this.localDB.sync(remoteDB, {
+            live: true,
+            retry: true,
+            back_off_function: delay => delay === 0 ? 1000 : delay * 1.5
+        }).on('change', info => {
+            this._syncFailures = 0;
+            this.setSyncState('change');
+            this.dispatchEvent(new CustomEvent('sync:change', {
+                detail: { info, timestamp: Date.now() }
+            }));
+        }).on('paused', error => {
+            // with an error, PouchDB is backing off and will retry by itself
+            if (!error) this._syncFailures = 0;
+            this.setSyncState('paused');
+        }).on('active', () => {
+            this.setSyncState('active');
+        }).on('denied', info => {
+            console.error('PouchDB sync denied:', info);
+            this.setSyncState('error', { errorType: 'denied', info });
+        }).on('error', error => {
+            console.error('PouchDB sync error:', error);
+            this._syncFailed(error);
+        });
+    }
+
+    stopSync() {
+        this._syncRun++;
+        clearTimeout(this._syncRetryTimeout);
+        if (!this.syncHandler) {
+            if (this.syncState === 'error') this.setSyncState('inactive');
+            return;
+        }
+        this.syncHandler.cancel();
+        this.syncHandler = null;
+        this.setSyncState('inactive');
+    }
+
+    // Fatal error (PouchDB gave up): drop the dead sync and try again later. The token is
+    // not refreshed here: authFetch already did what could be done about a 401
+    _syncFailed(error) {
+        this.syncHandler?.cancel();
+        this.syncHandler = null;
+        this.setSyncState('error', { errorType: 'sync', error });
+        const delays = this.syncRetryDelays;
+        const delay = delays[Math.min(this._syncFailures++, delays.length - 1)];
+        this._syncRetryTimeout = setTimeout(() => this.startSync(), delay);
     }
 
     // Set sync state with debouncing to prevent rapid UI changes
     setSyncState(newState, detail = {}) {
         clearTimeout(this.syncDebounceTimeout);
 
-        // If it's an important state (like error, offline), update immediately
-        // added 'change' state to show sync progress
-        if (newState === 'error' || newState === 'offline' || newState === 'change') {
+        // errors and progress are shown immediately
+        if (newState === 'error' || newState === 'change') {
             this._updateSyncState(newState, detail);
             return;
         }
 
-        // Otherwise debounce to prevent flickering
         this.syncDebounceTimeout = setTimeout(() => {
             this._updateSyncState(newState, detail);
         }, this.syncDebounceDelay);
     }
 
     _updateSyncState(newState, detail = {}) {
-        // Only dispatch event if state actually changed
-        if (this.syncState !== newState) {
-            const oldState = this.syncState;
-            this.syncState = newState;
-
-            // Dispatch event with relevant details
-            const eventDetail = {
-                oldState,
-                newState,
-                timestamp: Date.now(),
-                ...detail
-            };
-
-            console.log(`Sync state changed: ${oldState} -> ${newState}`, eventDetail);
-            this.dispatchEvent(new CustomEvent('sync:state-changed', {
-                detail: eventDetail
-            }));
-        }
-    }
-
-    async startSync() {
-        if (this.syncHandler || this._startingSync) return;
-        this._startingSync = true;
-        try {
-            // Don't start sync if offline
-            if (!this.isOnline) {
-                console.log('Cannot start sync: device is offline');
-                return;
-            }
-
-            // Don't start a new sync if one is already running
-            if (this.syncHandler) {
-                console.log('Sync already in progress');
-                return;
-            }
-
-            // Ensure we have both databases initialized
-            await this.initializeLocalDB();
-
-            // Check if remote DB is initialized, if not try to initialize it
-            if (!this.isRemoteDbInitialized) {
-                await this.initializeRemoteDB();
-            }
-
-            // If we still don't have a properly initialized remote DB, we can't sync
-            if (!this.isRemoteDbInitialized) {
-                console.error('Cannot start sync: remote database not initialized');
-                return;
-            }
-
-            // Set initial state as we begin sync
-            this.setSyncState('active', { message: 'Starting synchronization' });
-
-            // Start bidirectional sync
-            this.syncHandler = this.localDB.sync(this.remoteDB, {
-                live: true,
-                retry: true,
-                back_off_function: delay => {
-                    if (delay === 0) return 1000;
-                    return delay * 1.5;
-                }
-            }).on('change', info => {
-                console.log('PouchDB sync change:', info);
-                this.setSyncState('change', {
-                    change: info,
-                    direction: info.direction,
-                    docs_read: info.docs_read,
-                    docs_written: info.docs_written
-                });
-
-                // Dispatch detailed change event
-                this.dispatchEvent(new CustomEvent('sync:change', {
-                    detail: { info, timestamp: Date.now() }
-                }));
-            }).on('paused', info => {
-                console.log('PouchDB sync paused');
-                this.setSyncState('paused', { info });
-            }).on('active', () => {
-                console.log('PouchDB sync active');
-                this.setSyncState('active');
-            }).on('denied', info => {
-                console.error('PouchDB sync denied:', info);
-                this.setSyncState('error', {
-                    errorType: 'denied',
-                    info
-                });
-            }).on('error', async err => {
-                console.error('PouchDB sync error:', err);
-
-                // Set error state immediately (not debounced)
-                this.setSyncState('error', {
-                    errorType: 'sync',
-                    error: err
-                });
-
-                // Check if error is related to authentication
-                if (err.status === 401 || err.status === 403) {
-                    // Try to refresh token
-                    await this.authService.refreshTokenSilently();
-                } else if (err.status === 0 || err.name === 'network_error') {
-                    // Handle network errors specifically
-                    console.log('Network error detected during sync');
-                }
-            });
-
-            console.log('PouchDB sync started');
-        } finally {
-            this._startingSync = false;
-        }
-    }
-
-    stopSync() {
-        if (this.syncHandler) {
-            // Cancel the sync
-            this.syncHandler.cancel();
-            this.syncHandler = null;
-            console.log('PouchDB sync stopped');
-
-            // Only update state if we're not already in offline or error state
-            if (this.syncState !== 'offline' && this.syncState !== 'error') {
-                // Update state and notify listeners
-                this.setSyncState('inactive', { reason: 'sync_stopped' });
-            }
-        }
-    }
-
-    /**
-     * Get the local database instance
-     * This method will always return the local DB, even if offline or not authenticated
-     */
-    getLocalDatabase() {
-        return this.localDB;
+        if (this.syncState === newState) return;
+        const oldState = this.syncState;
+        this.syncState = newState;
+        this.dispatchEvent(new CustomEvent('sync:state-changed', {
+            detail: { oldState, newState, timestamp: Date.now(), ...detail }
+        }));
     }
 
     // Check IndexedDB storage size
@@ -413,20 +227,6 @@ class DatabaseService extends EventTarget {
         }
 
         return recommendations;
-    }
-
-    async init() {                       // local DB only, call early
-        await this.initializeLocalDB();
-    }
-
-    async start() {                      // listeners + startup sync, call last
-        this.registerAuthListeners();      // the authEvents.on(...) blocks, no awaits
-        this.registerConnectionListeners();// the connectionService.on(...) blocks
-
-        if (this.authService.isSyncOnline() && this.connectionService.online()) {
-            await this.initializeRemoteDB();
-            if (this.isRemoteDbInitialized) await this.startSync();
-        }
     }
 }
 

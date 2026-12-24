@@ -265,7 +265,6 @@ class AuthService {
                     // cannot refresh when offline, keep the user authenticated
                     this.emitAuthenticated();
                     this.emitSyncOffline();
-                    this.authEvents.dispatch('auth:refresh-success');
                     console.log('Refreshing token: offline with valid session found, user is authenticated');
                     return true;
                 }
@@ -297,11 +296,8 @@ class AuthService {
                 // The token must be readable through getToken() before any event is dispatched
                 this._setAccessToken(token, expiresAt);
                 this._refreshRetryCount = 0;
-                // If sync was already online, dbService reacts to REFRESH_SUCCESS alone
-                // (rebuilds the remote DB and restarts sync): SYNC_ONLINE only on a transition
+                // SYNC_ONLINE only on a transition
                 const wasSyncOnline = this.syncOnline;
-                // Notify that we've successfully refreshed
-                this.authEvents.dispatch('auth:refresh-success');
                 this.emitAuthenticated();
                 if (!wasSyncOnline) {
                     this.emitSyncOnline();
