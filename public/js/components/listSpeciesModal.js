@@ -562,109 +562,107 @@ const listSpeciesModal = {
       `;
 
       let coordinates = null;
-      Promise.resolve().then(() => {
-        // Initialize first locality and collector fields
-        const localityContainer = modalBody.querySelector('#locality-container');
-        const collectorContainer = modalBody.querySelector('#collector-container');
+      // Initialize first locality and collector fields
+      const localityContainer = modalBody.querySelector('#locality-container');
+      const collectorContainer = modalBody.querySelector('#collector-container');
 
-        self.localityCount = 1;
-        self.collectorCount = 1;
+      self.localityCount = 1;
+      self.collectorCount = 1;
 
-        self.addLocalityField(localityContainer, self.localityCount);
-        self.addCollectorField(collectorContainer, self.collectorCount);
+      self.addLocalityField(localityContainer, self.localityCount);
+      self.addCollectorField(collectorContainer, self.collectorCount);
 
-        const submitBtn = modalBody.querySelector('button[type="submit"]');
-        if (submitBtn) {
-          submitBtn.addEventListener('click', async (event) => {
-            event.preventDefault();
+      const submitBtn = modalBody.querySelector('button[type="submit"]');
+      if (submitBtn) {
+        submitBtn.addEventListener('click', async (event) => {
+          event.preventDefault();
 
-            const dateFrom = modalBody.querySelector('#date-from').value;
-            const dateTo = modalBody.querySelector('#date-to').value;
+          const dateFrom = modalBody.querySelector('#date-from').value;
+          const dateTo = modalBody.querySelector('#date-to').value;
 
-            const useCoordinates = modalBody.querySelector('#use-coordinates').checked;
+          const useCoordinates = modalBody.querySelector('#use-coordinates').checked;
 
-            const areaDesc = modalBody.querySelector('#area-desc').value.trim();
+          const areaDesc = modalBody.querySelector('#area-desc').value.trim();
 
-            const centerCoords = modalBody.querySelector('#center-coords').value;
-            if (useCoordinates && !centerCoords) {
-              const messageDiv = modalBody.querySelector('#modal-message');
-              messageDiv.className = 'modal-error';
-              messageDiv.textContent = 'Seleziona il centro delle coordinate sulla mappa.';
-              return;
-            }
-            const [centerLat, centerLng] = centerCoords.split(',').map(parseFloat);
-
-            const searchRadius = parseFloat(modalBody.querySelector('#search-radius').value) || 0.5;
-
-            const localityFields = modalBody.querySelectorAll('input[name="locality"]');
-            const localityValues = Array.from(localityFields)
-              .map(field => field.value.trim())
-              .filter(value => value !== '');
-
-            const collectorFields = modalBody.querySelectorAll('input[name="collector"]');
-            const collectorValues = Array.from(collectorFields)
-              .map(field => field.value.trim())
-              .filter(value => value !== '');
-
-            const formData = {
-              dateFrom: dateFrom,
-              dateTo: dateTo,
-              useCoordinates: useCoordinates,
-              locality: localityValues,
-              collector: collectorValues
-            };
-
-            const queryString = self.buildQueryString(formData);
+          const centerCoords = modalBody.querySelector('#center-coords').value;
+          if (useCoordinates && !centerCoords) {
             const messageDiv = modalBody.querySelector('#modal-message');
+            messageDiv.className = 'modal-error';
+            messageDiv.textContent = 'Seleziona il centro delle coordinate sulla mappa.';
+            return;
+          }
+          const [centerLat, centerLng] = centerCoords.split(',').map(parseFloat);
 
-            try {
-              let results = await self.executeQuery(queryString);
+          const searchRadius = parseFloat(modalBody.querySelector('#search-radius').value) || 0.5;
 
-              if (useCoordinates) {
-                results = results.filter(doc => {
-                  const [lat, lng] = doc.localityCoordinates.split(',').map(parseFloat);
-                  return self.haversineDistance(centerLat, centerLng, lat, lng) <= searchRadius;
-                });
-              }
+          const localityFields = modalBody.querySelectorAll('input[name="locality"]');
+          const localityValues = Array.from(localityFields)
+            .map(field => field.value.trim())
+            .filter(value => value !== '');
 
-              const totalSamples = results.length;
-              const uniqueSpecies = self.extractUniqueSpecies(results);
-              const enrichedSpecies = await self.enrichWithDetails(uniqueSpecies);
+          const collectorFields = modalBody.querySelectorAll('input[name="collector"]');
+          const collectorValues = Array.from(collectorFields)
+            .map(field => field.value.trim())
+            .filter(value => value !== '');
 
-              if (useCoordinates) {
-                formData.locality = areaDesc ? [`${areaDesc} (entro ${searchRadius} km)`] : [];
-              }
+          const formData = {
+            dateFrom: dateFrom,
+            dateTo: dateTo,
+            useCoordinates: useCoordinates,
+            locality: localityValues,
+            collector: collectorValues
+          };
 
-              const htmlContent = self.generateHTML(
-                enrichedSpecies,
-                formData.dateFrom || '1950-01-01',
-                formData.dateTo || new Date().toISOString().split('T')[0],
-                formData.locality,
-                formData.collector,
-                totalSamples
-              );
+          const queryString = self.buildQueryString(formData);
+          const messageDiv = modalBody.querySelector('#modal-message');
 
-              // Create a Blob from the HTML content
-              const blob = new Blob([htmlContent], { type: 'text/html' });
-              const url = URL.createObjectURL(blob);
+          try {
+            let results = await self.executeQuery(queryString);
 
-              window.open(url, '_blank');
-            } catch (error) {
-              messageDiv.className = 'modal-error';
-              messageDiv.textContent = error.message || 'Errore durante l\'esecuzione della query.';
+            if (useCoordinates) {
+              results = results.filter(doc => {
+                const [lat, lng] = doc.localityCoordinates.split(',').map(parseFloat);
+                return self.haversineDistance(centerLat, centerLng, lat, lng) <= searchRadius;
+              });
             }
-          });
-        }
 
-        const cancelBtn = modalBody.querySelector('#cancel-btn');
-        if (cancelBtn) {
-          cancelBtn.addEventListener('click', async () => {
-            close();
-          });
-        }
+            const totalSamples = results.length;
+            const uniqueSpecies = self.extractUniqueSpecies(results);
+            const enrichedSpecies = await self.enrichWithDetails(uniqueSpecies);
 
-        coordinates = self.setupCoordinatesToggle(modalBody, self);
-      });
+            if (useCoordinates) {
+              formData.locality = areaDesc ? [`${areaDesc} (entro ${searchRadius} km)`] : [];
+            }
+
+            const htmlContent = self.generateHTML(
+              enrichedSpecies,
+              formData.dateFrom || '1950-01-01',
+              formData.dateTo || new Date().toISOString().split('T')[0],
+              formData.locality,
+              formData.collector,
+              totalSamples
+            );
+
+            // Create a Blob from the HTML content
+            const blob = new Blob([htmlContent], { type: 'text/html' });
+            const url = URL.createObjectURL(blob);
+
+            window.open(url, '_blank');
+          } catch (error) {
+            messageDiv.className = 'modal-error';
+            messageDiv.textContent = error.message || 'Errore durante l\'esecuzione della query.';
+          }
+        });
+      }
+
+      const cancelBtn = modalBody.querySelector('#cancel-btn');
+      if (cancelBtn) {
+        cancelBtn.addEventListener('click', async () => {
+          close();
+        });
+      }
+
+      coordinates = self.setupCoordinatesToggle(modalBody, self);
       return () => coordinates?.destroy();
     }).show();
   }

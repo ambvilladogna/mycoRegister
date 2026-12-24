@@ -9,14 +9,13 @@ import { getStorageEstimate } from '../services/dbMaintenance.js';
 const userProfileModal = {
   show: async function (authService, connectionService, dbService, fungiService) {
     const session = await authService.getSessionInfo();
-    const self = this;
     ModalUtils.create('Profilo utente', function (modalBody, close) {
       modalBody.innerHTML = `
           <div>    
-              <p>Nome utente: ${session.username}</p>
-              <p>Email: ${session.email}</p>
+              <p>Nome utente: <span id="profile-username"></span></p>
+              <p>Email: <span id="profile-email"></span></p>
               <div id="admin-keys" class="hidden">
-                  <p>Ruolo: ${session.role}</p>
+                  <p>Ruolo: <span id="profile-role"></span></p>
               </div>
               <br>
               <hr>
@@ -35,81 +34,82 @@ const userProfileModal = {
               </div>    
           </div>    
           `;
-      Promise.resolve().then(() => {
-        const listSpeciesdBtn = modalBody.querySelector('#list-species-btn');
-        if (listSpeciesdBtn) {
-          listSpeciesdBtn.addEventListener('click', async () => {
-            listSpeciesModal.show(fungiService);
-          });
+      for (const key of ['username', 'email', 'role']) {
+        modalBody.querySelector(`#profile-${key}`).textContent = session[key] ?? '';
+      }
+      const listSpeciesdBtn = modalBody.querySelector('#list-species-btn');
+      if (listSpeciesdBtn) {
+        listSpeciesdBtn.addEventListener('click', async () => {
+          listSpeciesModal.show(fungiService);
+        });
+      }
+      const changePasswordBtn = modalBody.querySelector('#change-password-btn');
+      if (changePasswordBtn) {
+        changePasswordBtn.addEventListener('click', async () => {
+          changePasswordModal.show(session, authService);
+        });
+      }
+      const logoutBtn = modalBody.querySelector('#logout-btn');
+      if (logoutBtn) {
+        logoutBtn.addEventListener('click', () => {
+          authService.handleLogout()
+          close();
+        });
+      }
+      const deleteAccountBtn = modalBody.querySelector('#delete-account');
+      if (deleteAccountBtn) {
+        deleteAccountBtn.addEventListener('click', async () => {
+          await deleteAccountModal.show(session, authService, connectionService);
+          close();
+        });
+      }
+      if (session.role === 'admin') {
+        const adminKeys = modalBody.querySelector('#admin-keys');
+        if (adminKeys) {
+          adminKeys.classList.remove('hidden');
+        } else {
+          console.error('Admin keys section not found in modal!');
         }
-        const changePasswordBtn = modalBody.querySelector('#change-password-btn');
-        if (changePasswordBtn) {
-          changePasswordBtn.addEventListener('click', async () => {
-            changePasswordModal.show(session, authService);
-          });
+        const adminActions = modalBody.querySelector('#admin-actions');
+        if (adminActions) {
+          adminActions.classList.remove('hidden');
+        } else {
+          console.error('Admin actions section not found in modal!');
         }
-        const logoutBtn = modalBody.querySelector('#logout-btn');
-        if (logoutBtn) {
-          logoutBtn.addEventListener('click', () => {
-            authService.handleLogout()
+        const manageAllowedBtn = modalBody.querySelector('#manage-allowed-btn');
+        if (manageAllowedBtn) {
+          manageAllowedBtn.addEventListener('click', async () => {
+            showView('admin');
+            try {
+              const { allowedEmailTableComponent } = await import('./allowedEmailTable.js')
+              await allowedEmailTableComponent.init(authService, connectionService);
+              console.log('allowedEmailTable module loaded and ready!');
+            } catch (error) {
+              console.error('Error loading allowedEmailTable module:', error);
+            };
             close();
           });
         }
-        const deleteAccountBtn = modalBody.querySelector('#delete-account');
-        if (deleteAccountBtn) {
-          deleteAccountBtn.addEventListener('click', async () => {
-            await deleteAccountModal.show(session, authService, connectionService);
-            close();
+        const storageInfoBtn = modalBody.querySelector('#storage-info-btn');
+        if (storageInfoBtn) {
+          storageInfoBtn.addEventListener('click', async () => {
+            const storageEstimates = await getStorageEstimate();
+            alert(`DB Storage Estimates:\n${JSON.stringify(storageEstimates)}`);
+            console.log('DB Storage Estimates:', storageEstimates);
           });
         }
-        if (session.role === 'admin') {
-          const adminKeys = modalBody.querySelector('#admin-keys');
-          if (adminKeys) {
-            adminKeys.classList.remove('hidden');
-          } else {
-            console.error('Admin keys section not found in modal!');
-          }
-          const adminActions = modalBody.querySelector('#admin-actions');
-          if (adminActions) {
-            adminActions.classList.remove('hidden');
-          } else {
-            console.error('Admin actions section not found in modal!');
-          }
-          const manageAllowedBtn = modalBody.querySelector('#manage-allowed-btn');
-          if (manageAllowedBtn) {
-            manageAllowedBtn.addEventListener('click', async () => {
-              showView('admin');
-              try {
-                const { allowedEmailTableComponent } = await import('./allowedEmailTable.js')
-                await allowedEmailTableComponent.init(authService, connectionService);
-                console.log('allowedEmailTable module loaded and ready!');
-              } catch (error) {
-                console.error('Error loading allowedEmailTable module:', error);
-              };
-              close();
-            });
-          }
-          const storageInfoBtn = modalBody.querySelector('#storage-info-btn');
-          if (storageInfoBtn) {
-            storageInfoBtn.addEventListener('click', async () => {
-              const storageEstimates = await getStorageEstimate();
-              alert(`DB Storage Estimates:\n${JSON.stringify(storageEstimates)}`);
-              console.log('DB Storage Estimates:', storageEstimates);
-            });
-          }
-          const dbCompactBtn = modalBody.querySelector('#db-compact-btn');
-          if (dbCompactBtn) {
-            dbCompactBtn.addEventListener('click', async () => {
-              try {
-                await dbService.getLocalDatabase().compact();
-                alert('Database compattato con successo.');
-              } catch (error) {
-                alert(`Errore durante la compattazione del database: ${error.message}`);
-              }
-            });
-          }
+        const dbCompactBtn = modalBody.querySelector('#db-compact-btn');
+        if (dbCompactBtn) {
+          dbCompactBtn.addEventListener('click', async () => {
+            try {
+              await dbService.getLocalDatabase().compact();
+              alert('Database compattato con successo.');
+            } catch (error) {
+              alert(`Errore durante la compattazione del database: ${error.message}`);
+            }
+          });
         }
-      });
+      }
     }).show();
   }
 };
