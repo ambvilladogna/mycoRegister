@@ -11,7 +11,7 @@ const userProfileModal = {
     this.modal = null;
   },
 
-  init: async function (authService, connectionService, dbService, dbCrud) {
+  init: async function (authService, connectionService, dbService, fungiService) {
     const session = await authService.getSessionInfo();
     const self = this;
     this.modal = ModalUtils.create('Profilo utente', function (modalBody) {
@@ -43,7 +43,7 @@ const userProfileModal = {
         const listSpeciesdBtn = modalBody.querySelector('#list-species-btn');
         if (listSpeciesdBtn) {
           listSpeciesdBtn.addEventListener('click', async () => {
-            listSpeciesModal.show(dbCrud);
+            listSpeciesModal.show(fungiService);
           });
         }
         const changePasswordBtn = modalBody.querySelector('#change-password-btn');
@@ -120,8 +120,8 @@ const userProfileModal = {
     });
   },
 
-  show: async function (authService, connectionService, dbService, dbCrud) {
-    if (!this.modal) await this.init(authService, connectionService, dbService, dbCrud);
+  show: async function (authService, connectionService, dbService, fungiService) {
+    if (!this.modal) await this.init(authService, connectionService, dbService, fungiService);
     this.modal.show();
   }
 };

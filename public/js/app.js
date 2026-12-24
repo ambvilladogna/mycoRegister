@@ -20,7 +20,6 @@ async function initializeApp() {
         const { LoginComponent } = await import("./components/login.js");
         const { fungiSampleModel } = await import("./models/fungiSample.js");
         const { DatabaseService } = await import("./services/dbService.js");
-        const { DbCrud } = await import("./services/dbCrud.js");
         const { FungiService } = await import("./services/fungiService.js");
         const { FungiSampleForm } = await import("./components/fungiSampleForm.js");
         const { FungiTableComponent } = await import("./components/fungiTable.js");
@@ -36,9 +35,7 @@ async function initializeApp() {
         const dbService = await new DatabaseService({ authService, authEvents });
         console.log('DatabaseService instance created');
         await dbService.init();
-        const dbCrud = await new DbCrud({ dbService });
-        console.log('db reference for CRUD operations created');
-        const fungiService = await new FungiService({ authService, dbCrud, fungiSampleModel });
+        const fungiService = await new FungiService({ authService, db: dbService.getLocalDatabase(), fungiSampleModel });
         console.log('FungiService instance created');
         const fungiSampleForm = await new FungiSampleForm({ fungiService, fungiSampleModel });
         console.log('FungiSampleForm component created');
@@ -51,7 +48,7 @@ async function initializeApp() {
         // Initialize components
         Header.init();
         console.log('Header initialized');
-        Footer.init({ connectionService, authEvents, authService, dbService, dbCrud });
+        Footer.init({ connectionService, authEvents, authService, dbService, fungiService });
         console.log('Footer initialized');
         loginComponent.init();
         console.log('Login component initialized');

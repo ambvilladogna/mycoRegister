@@ -11,26 +11,18 @@ const listSpeciesModal = {
     this.modal = null;
     this.localityCount = 1;
     this.collectorCount = 1;
-    this.db = null;
+    this.fungiService = null;
   },
 
   // Hook for autocomplete values - to be implemented
   getLocalityAutocomplete: async function () {
-    const result = await this.db.find({
-      selector: { type: 'fungiSample' },
-      fields: ['locality']
-    });
-    const values = [...new Set(result.docs.map(doc => doc.locality).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-    return values;
+    const values = await this.fungiService.getAllUniqueValues('locality');
+    return values.sort((a, b) => a.localeCompare(b));
   },
 
   getCollectorAutocomplete: async function () {
-    const result = await this.db.find({
-      selector: { type: 'fungiSample' },
-      fields: ['collector']
-    });
-    const values = [...new Set(result.docs.map(doc => doc.collector).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-    return values;
+    const values = await this.fungiService.getAllUniqueValues('collector');
+    return values.sort((a, b) => a.localeCompare(b));
   },
 
   buildQueryString: function (formData) {
@@ -74,11 +66,8 @@ const listSpeciesModal = {
 
   executeQuery: async function (queryString) {
     // console.log('Executing query:', queryString);
-    const result = await this.db.find({
-      selector: queryString.selector,
-      fields: ['taxonGenus', 'taxonSpecies', 'authority', 'localityCoordinates']
-    });
-    return result.docs || [];
+    return this.fungiService.findSamples(queryString.selector,
+      ['taxonGenus', 'taxonSpecies', 'authority', 'localityCoordinates']);
   },
 
 
@@ -88,7 +77,7 @@ const listSpeciesModal = {
 
   getDetails: async function (genus, species) {
     try {
-      const result = await this.db.find({
+      const result = await this.fungiService._find({
         selector: {
           type: 'census',
           taxonGenus: genus,
@@ -536,8 +525,8 @@ const listSpeciesModal = {
     return R * c;
   },
 
-  init: async function (dbCrud) {
-    this.db = dbCrud;
+  init: async function (fungiService) {
+    this.fungiService = fungiService;
     const self = this;
     this.modal = ModalUtils.create('Estrai elenco specie', function (modalBody) {
       modalBody.innerHTML = `
@@ -704,8 +693,8 @@ const listSpeciesModal = {
     });
   },
 
-  show: async function (dbCrud) {
-    if (!this.modal) await this.init(dbCrud);
+  show: async function (fungiService) {
+    if (!this.modal) await this.init(fungiService);
     this.modal.show();
   }
 };

@@ -8,9 +8,9 @@ import { spinner } from './spinner.js';
 // The following line is modified by the build process.
 const version = __APP_VERSION__;
 
-async function showUserProfile(authService, connectionService, dbService, dbCrud) {
+async function showUserProfile(authService, connectionService, dbService, fungiService) {
   const { userProfileModal } = await import('./userProfileModal.js');
-  userProfileModal.show(authService, connectionService, dbService, dbCrud);
+  userProfileModal.show(authService, connectionService, dbService, fungiService);
 }
 
 const Footer = {
@@ -20,7 +20,7 @@ const Footer = {
     const authEvents = config.authEvents;
     const authService = config.authService;
     const dbService = config.dbService;
-    const dbCrud = config.dbCrud;
+    const fungiService = config.fungiService;
     const footerContainer = document.getElementById('footer-container');
     if (!footerContainer) return;
 
@@ -62,7 +62,7 @@ const Footer = {
     this.initConnectionStatus(connectionService);
     this.initSyncStatus(dbService);
     this.initSyncOffline(authService, authEvents);
-    this.initUserProfileBtn(authService, authEvents, connectionService, dbService, dbCrud);
+    this.initUserProfileBtn(authService, authEvents, connectionService, dbService, fungiService);
   },
 
   initConnectionStatus: function (connectionService) {
@@ -154,10 +154,10 @@ const Footer = {
     });
   },
 
-  initUserProfileBtn: function (authService, authEvents, connectionService, dbService, dbCrud) {
+  initUserProfileBtn: function (authService, authEvents, connectionService, dbService, fungiService) {
     const userProfileBtn = document.getElementById('user-profile-btn');
     userProfileBtn.classList.toggle('hidden', true);
-    userProfileBtn.addEventListener('click', () => showUserProfile(authService, connectionService, dbService, dbCrud));
+    userProfileBtn.addEventListener('click', () => showUserProfile(authService, connectionService, dbService, fungiService));
 
     if (authService.isAuthenticated()) {
       authService.getSessionInfo().then(session => {
