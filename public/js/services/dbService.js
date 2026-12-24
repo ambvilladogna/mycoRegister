@@ -3,72 +3,6 @@ import find from 'pouchdb-find';
 
 PouchDB.plugin(find);
 
-// uses /js/models/fungiSample.js';
-// uses /js/services/auth/auth.events.js';
-// uses /js/services/auth/auth.service.js';
-// uses /js/services/connection.js';
-
-/* do not create local indexes
-const dbDefaultIndexes = [
-    // INDEX FOR QUERIES
-    // query for type 'census' and 'locations'
-    ['type'],
-    // query for type 'fungiSample'
-    ['type', 'sampleType'],
-    // looking for 'authority'
-    ['type', 'sampleType', 'taxonGenus', 'taxonSpecies'],
-    // looking for 'localityCoordinates'
-    ['type', 'location'],
-    // INDEX FOR QUERIES & SORTING
-    // 'census'
-    ['type', 'taxonGenus', 'taxonSpecies'],
-    // looking for 'authority'
-    ['type', 'sampleType', 'taxonGenus', 'taxonSpecies'],
-    // 'locations'
-    ['type', 'location'],
-    // queries for sorting type 'fungiSample'
-    ['type', 'sampleType', 'taxonGenus'],
-    ['type', 'sampleType', 'taxonSpecies'],
-    ['type', 'sampleType', 'collectionDate'],
-    ['type', 'sampleType', 'collector'],
-    ['type', 'sampleType', 'locality'],
-    ['type', 'sampleType', 'habitat']
-];
-
-const dbTextIndexes = [
-    // apparently this slow down the db inittialization 
-    // and not having it does not create any issues on searching
-    // ['taxonGenus', 'taxonSpecies', 'authority', 'collector', 'locality', 'localityElevation', 'localityCoordinates', 'habitat', 'notes', 'determiner', 'exsiccataCode']
-];
-
-// Helper function to normalize field format
-function normalizeField(field) {
-    if (typeof field === 'string') {
-        return { [field]: 'asc' }; // Default direction is ascending
-    }
-    return field; // Already an object like {type: 'asc'}
-}
-
-// Helper function to compare two field objects
-function fieldsEqual(field1, field2) {
-    const normalized1 = normalizeField(field1);
-    const normalized2 = normalizeField(field2);
-
-    const keys1 = Object.keys(normalized1);
-    const keys2 = Object.keys(normalized2);
-
-    if (keys1.length !== keys2.length) return false;
-
-    return keys1.every(key =>
-        keys2.includes(key) && normalized1[key] === normalized2[key]
-    );
-}
-
-function generateIndexName(fields) {
-    return fields.map(f => f.toLowerCase()).join('_');
-}
-*/
-
 class DatabaseService extends EventTarget {
     constructor(config) {
         super();
@@ -87,7 +21,6 @@ class DatabaseService extends EventTarget {
         this.syncState = 'inactive'; // inactive, active, change, paused, error, complete
         this.syncDebounceTimeout = null;
         this.syncDebounceDelay = 300; // ms - prevents rapid state changes
-        this.manuallyStoppedSync = false; // Flag to track if sync was manually stopped
         this.isRemoteDbInitialized = false;
     }
 
@@ -157,9 +90,6 @@ class DatabaseService extends EventTarget {
             console.log('Connection is now offline');
             this.isOnline = false;
 
-            // Mark that we're stopping sync due to connection loss, not user action
-            this.manuallyStoppedSync = false;
-
             // Stop sync when we go offline - we'll continue using local DB
             this.stopSync();
 
@@ -168,107 +98,10 @@ class DatabaseService extends EventTarget {
         });
     }
 
-    /*
-    async ensureIndexes(indexType = 'default') {
-        try {
-            // Get all existing indexes
-            const existingIndexes = await this.localDB.getIndexes();
-
-            console.log('Existing indexes:', existingIndexes.indexes.length);
-
-            let dbIndexes = [];
-            if (indexType === 'text') {
-                dbIndexes = dbTextIndexes;
-            } else {
-                dbIndexes = dbDefaultIndexes;
-            }
-
-            for (const indexFields of dbIndexes) {
-                try {
-                    // Check if this exact index already exists
-                    const indexExists = existingIndexes.indexes.some(existingIndex => {
-                        if (!existingIndex.def || !existingIndex.def.fields) return false;
-
-                        // Compare field arrays for exact match
-                        const existingFields = existingIndex.def.fields;
-                        const fieldsMatch = existingFields.length === indexFields.length &&
-                            existingFields.every((existingField, i) =>
-                                fieldsEqual(existingField, indexFields[i])
-                            );
-
-                        return fieldsMatch;
-                    });
-
-                    if (indexExists) {
-                        console.log(`Index [${indexFields.join(', ')}] already exists, skipping`);
-                        continue;
-                    }
-
-                    // Create the index
-                    console.log(`Creating index [${indexFields.join(', ')}]...`);
-                    let result;
-                    if (indexType === 'text') {
-                        result = await this.localDB.createIndex({
-                            index: {
-                                fields: indexFields,
-                                name: generateIndexName(indexFields),
-                                type: 'text'
-                            }
-                        });
-                        console.log(`✓ Created text index [${indexFields.join(', ')}]:`, result.id);
-                    } else {
-                        result = await this.localDB.createIndex({
-                            index: {
-                                fields: indexFields,
-                                name: generateIndexName(indexFields)
-                            }
-                        });
-                        console.log(`✓ Created index [${indexFields.join(', ')}]:`, result.id);
-                    }
-
-
-                } catch (indexError) {
-                    // Handle individual index creation errors
-                    if (indexError.status === 409) {
-                        console.log(`Index [${indexFields.join(', ')}] already exists (409 conflict)`);
-                    } else {
-                        console.error(`Failed to create index [${indexFields.join(', ')}]:`, {
-                            status: indexError.status,
-                            name: indexError.name,
-                            message: indexError.message,
-                            reason: indexError.reason
-                        });
-                    }
-                }
-            }
-
-            console.log('Index creation process completed');
-
-        } catch (error) {
-            console.error('Failed to get existing indexes:', {
-                status: error.status,
-                name: error.name,
-                message: error.message
-            });
-            throw error;
-        }
-    }
-    */
-
     async initializeLocalDB() {
         if (!this.localDB) {
             this.localDB = new PouchDB(this.localDbName);
             console.log(`Local PouchDB initialized with name: ${this.localDbName}`);
-            // 
-            // do not create local indexes
-            // Old index, probably useless now, but kept for reference
-            // this.localDB.createIndex({
-            //     index: { fields: this.fungiSampleModel.indexFields }
-            // });
-            // await this.ensureIndexes();
-            // await this.ensureIndexes('text');
-
-            console.log('Database indexes created');
         }
         return this.localDB;
     }
@@ -366,11 +199,6 @@ class DatabaseService extends EventTarget {
             this.dispatchEvent(new CustomEvent('sync:state-changed', {
                 detail: eventDetail
             }));
-
-            // Also dispatch specific events for convenience
-            this.dispatchEvent(new CustomEvent(`sync:${newState}`, {
-                detail: eventDetail
-            }));
         }
     }
 
@@ -403,9 +231,6 @@ class DatabaseService extends EventTarget {
                 console.error('Cannot start sync: remote database not initialized');
                 return;
             }
-
-            // Reset manual stop flag when starting new sync
-            this.manuallyStoppedSync = false;
 
             // Set initial state as we begin sync
             this.setSyncState('active', { message: 'Starting synchronization' });
@@ -460,19 +285,6 @@ class DatabaseService extends EventTarget {
                     // Handle network errors specifically
                     console.log('Network error detected during sync');
                 }
-            }).on('complete', info => {
-                console.log('PouchDB one-time sync complete', info);
-
-                // Only process complete event if sync wasn't manually stopped
-                // or if we're not already in an offline state
-                if (!this.manuallyStoppedSync && this.syncState !== 'offline') {
-                    // For one-time sync or when replication completes naturally
-                    this.setSyncState('complete', { info });
-
-                    this.dispatchEvent(new CustomEvent('sync:complete', {
-                        detail: { info, timestamp: Date.now() }
-                    }));
-                }
             });
 
             console.log('PouchDB sync started');
@@ -483,9 +295,6 @@ class DatabaseService extends EventTarget {
 
     stopSync() {
         if (this.syncHandler) {
-            // Set flag to indicate this was a manual/intentional stop
-            this.manuallyStoppedSync = true;
-
             // Cancel the sync
             this.syncHandler.cancel();
             this.syncHandler = null;
@@ -505,59 +314,6 @@ class DatabaseService extends EventTarget {
      */
     getLocalDatabase() {
         return this.localDB;
-    }
-
-    /**
-     * Get the database to use for operations
-     * This will try to start sync if conditions allow, but will always return the local DB
-     */
-    async getDatabase() {
-        // Always initialize local DB
-        await this.initializeLocalDB();
-
-        // Try to start sync if authenticated and online but not already syncing
-        if (this.authService.isAuthenticated() && this.isOnline && !this.syncHandler) {
-            if (!this.isRemoteDbInitialized) {
-                await this.initializeRemoteDB();
-            }
-
-            if (this.isRemoteDbInitialized) {
-                await this.startSync();
-            }
-        }
-
-        // Always return local DB regardless of sync status
-        return this.localDB;
-    }
-
-    /**
-     * Force a manual sync attempt if conditions allow
-     * Useful for user-triggered sync operations
-     */
-    async forceSyncNow() {
-        if (!this.isOnline) {
-            console.log('Cannot force sync: device is offline');
-            return { success: false, reason: 'offline' };
-        }
-
-        if (!this.authService.isAuthenticated()) {
-            console.log('Cannot force sync: not authenticated');
-            return { success: false, reason: 'unauthenticated' };
-        }
-
-        // Initialize remote DB if needed
-        if (!this.isRemoteDbInitialized) {
-            await this.initializeRemoteDB();
-            if (!this.isRemoteDbInitialized) {
-                console.log('Cannot force sync: unable to initialize remote DB');
-                return { success: false, reason: 'remote_db_init_failed' };
-            }
-        }
-
-        // Stop any existing sync and restart
-        this.stopSync();
-        await this.startSync();
-        return { success: true };
     }
 
     // Check IndexedDB storage size
@@ -675,43 +431,3 @@ class DatabaseService extends EventTarget {
 }
 
 export { DatabaseService };
-
-/**
- * Example of how to use the sync events in your UI:
- * 
- * // Add these listeners in your UI components
- * dbService.addEventListener('sync:state-changed', (event) => {
- *     const { newState, oldState } = event.detail;
- *     console.log(`Sync changed from ${oldState} to ${newState}`);
- *     
- *     // Update UI based on sync state
- *     const syncStatusEl = document.getElementById('sync-status');
- *     
- *     switch(newState) {
- *         case 'active':
- *             syncStatusEl.textContent = 'Syncing...';
- *             syncStatusEl.className = 'sync-active';
- *             break;
- *         case 'paused':
- *             syncStatusEl.textContent = 'Sync paused';
- *             syncStatusEl.className = 'sync-paused';
- *             break;
- *         case 'error':
- *             syncStatusEl.textContent = 'Sync error';
- *             syncStatusEl.className = 'sync-error';
- *             break;
- *         case 'inactive':
- *             syncStatusEl.textContent = 'Not syncing';
- *             syncStatusEl.className = 'sync-inactive';
- *             break;
- *     }
- * });
- * 
- * // For more detailed change monitoring (if needed)
- * dbService.addEventListener('sync:change', (event) => {
- *     const { info } = event.detail;
- *     // Update progress indicators, etc.
- *     document.getElementById('docs-synced').textContent = 
- *         `${info.docs_written} documents synchronized`;
- * });
- */
