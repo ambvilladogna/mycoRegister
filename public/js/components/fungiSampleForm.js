@@ -2,6 +2,7 @@
 // uses /js/models/fungiSample.js';
 // uses /js/services/FungiService.js';
 
+import { attachAutocomplete } from './autocomplete.js';
 import DOMPurify from 'dompurify';
 import { UserPreferences } from '../utils/userPreferences.js';
 
@@ -29,7 +30,6 @@ class FungiSampleForm {
     this.fungiService = config.fungiService;
     this.currentId = null;
     this.isEditing = false;
-    this.autoCompleteData = {};
     this.isFormDirty = false;
     this.originalFormData = {}
     this.savedFormFields = [
@@ -85,7 +85,7 @@ class FungiSampleForm {
     });
 
     // Fetch and set up autocomplete data
-    await this.setupAutocompleteData();
+    this.setupAutocomplete();
 
     // Set up event listeners
     this.setupEventListeners();
@@ -93,197 +93,19 @@ class FungiSampleForm {
     this.fungiFormPrefs = new FungiFormPreferences();
   }
 
-  // Fetch autocomplete data for all fields
-  async refreshAutocompleteData() {
-    try {
-      for (const field in this.formFields) {
-        // Skip select elements (already have options)
-        if (this.formFields[field].tagName === 'SELECT') continue;
-        // fields without autocomplete
-        if (field === 'collectionDate') continue;
-        if (field === 'localityCoordinates') continue;
-        if (field === 'notes') continue;
-        // fields managed with db queries
-        if (field === 'taxonGenus') continue;
-        if (field === 'taxonSpecies') continue;
-        if (field === 'authority') continue;
-
-        // Get unique values for this field
-        const values = await this.fungiService.getAllUniqueValues(field);
-        this.autoCompleteData[field] = values;
-      }
-      console.log('Autocomplete data refreshed');
-    } catch (err) {
-      console.error('Error refreshing autocomplete data', err);
-    }
-  }
-
-  async setupAutocompleteData() {
-    try {
-      for (const field in this.formFields) {
-        // Skip select elements (already have options)
-        if (this.formFields[field].tagName === 'SELECT') continue;
-        // fields without autocomplete
-        if (field === 'collectionDate') continue;
-        if (field === 'localityCoordinates') continue;
-        if (field === 'notes') continue;
-        // fields managed with db queries
-        if (field === 'taxonGenus' || field === 'taxonSpecies' || field === 'authority') {
-          this.setupFieldAutocomplete(field, []);
-          continue;
+  setupAutocomplete() {
+    const none = ['collectionDate', 'localityCoordinates', 'notes', 'authority'];
+    for (const [field, input] of Object.entries(this.formFields)) {
+      if (input.tagName === 'SELECT' || none.includes(field)) continue;
+      attachAutocomplete(input, text => {
+        if (field === 'taxonGenus') return this.fungiService.getGenus(text);
+        if (field === 'taxonSpecies') {
+          const genus = this.formFields.taxonGenus.value.trim();
+          return genus ? this.fungiService.getSpecies(genus, text.toLowerCase()) : [];
         }
-
-        // Get unique values for this field
-        const values = await this.fungiService.getAllUniqueValues(field);
-        this.autoCompleteData[field] = values;
-        // Set up autocomplete for this field (only during initialization)
-        this.setupFieldAutocomplete(field, values);
-      }
-    } catch (err) {
-      console.error('Error setting up autocomplete data', err);
+        return this.fungiService.findValues(field, text);
+      });
     }
-  }
-
-  // Set up autocomplete for a specific field
-  setupFieldAutocomplete(field, initialValues) {
-    const inputElement = this.formFields[field];
-    if (!inputElement || inputElement.tagName === 'SELECT') return;
-
-    // Check if autocomplete is already set up for this field
-    if (inputElement.hasAttribute('data-autocomplete-setup')) {
-      return;
-    }
-
-    // Mark as set up
-    inputElement.setAttribute('data-autocomplete-setup', 'true');
-
-    // Disable browser's default autocomplete
-    inputElement.setAttribute('autocomplete', 'off');
-
-    // Create autocomplete container
-    const autocompleteContainer = document.createElement('div');
-    autocompleteContainer.classList.add('hidden');
-    autocompleteContainer.classList.add('autocomplete-container');
-
-    // Store reference to container on the input element
-    inputElement.autocompleteContainer = autocompleteContainer;
-
-    // Insert container after input
-    inputElement.parentNode.classList.add('position-relative');
-    inputElement.parentNode.insertBefore(autocompleteContainer, inputElement.nextSibling);
-
-    // Add input event listener
-    inputElement.addEventListener('input', async () => {
-      this.isFormDirty = true;
-      const inputValue = inputElement.value.trim().toLowerCase();
-
-      // Close autocomplete list if input is empty
-      if (!inputValue) {
-        autocompleteContainer.classList.toggle('hidden', true);
-        return;
-      }
-
-      let matches = [];
-      if (field === 'taxonGenus' && inputValue.length > 0) {
-        matches = await this.fungiService.getGenus(inputValue);
-      } else if (field === 'taxonSpecies' && inputValue.length > 0) {
-        const genus = this.formFields.taxonGenus.value.trim();
-        if (genus.length > 0)
-          matches = await this.fungiService.getSpecies(genus, inputValue);
-      } else {
-        // Use current data from this.autoCompleteData
-        const currentValues = this.autoCompleteData[field] || [];
-
-        // Filter values
-        matches = currentValues.filter(value =>
-          value && value.toString().toLowerCase().includes(inputValue)
-        );
-      }
-
-      // Display matches
-      if (matches.length > 0) {
-        autocompleteContainer.innerHTML = '';
-        autocompleteContainer.classList.toggle('hidden', false);
-
-        matches.forEach(match => {
-          const item = document.createElement('div');
-          item.className = 'autocomplete-item';
-          item.textContent = match;
-
-          item.addEventListener('click', () => {
-            inputElement.value = match;
-            autocompleteContainer.classList.toggle('hidden', true);
-            this.isFormDirty = true;
-          });
-
-          item.addEventListener('mouseover', () => {
-            item.classList.add('active');
-          });
-
-          item.addEventListener('mouseout', () => {
-            item.classList.remove('active');
-          });
-
-          autocompleteContainer.appendChild(item);
-        });
-      } else {
-        autocompleteContainer.classList.toggle('hidden', true);
-      }
-    });
-
-    // Hide autocomplete when clicking outside
-    document.addEventListener('click', (e) => {
-      if (e.target !== inputElement) {
-        autocompleteContainer.classList.toggle('hidden', true);
-      }
-    });
-
-    // Handle keyboard navigation
-    inputElement.addEventListener('keydown', (e) => {
-      const items = autocompleteContainer.querySelectorAll('.autocomplete-item');
-      let activeItem = autocompleteContainer.querySelector('.autocomplete-item.active');
-
-      // Down arrow
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        if (!activeItem) {
-          if (items[0]) {
-            items[0].classList.add('active');
-          }
-        } else {
-          const nextItem = activeItem.nextElementSibling;
-          if (nextItem) {
-            activeItem.classList.remove('active');
-            nextItem.classList.add('active');
-          }
-        }
-      }
-
-      // Up arrow
-      else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        if (activeItem) {
-          const prevItem = activeItem.previousElementSibling;
-          if (prevItem) {
-            activeItem.classList.remove('active');
-            prevItem.classList.add('active');
-          }
-        }
-      }
-
-      // Enter
-      else if (e.key === 'Enter' && activeItem) {
-        e.preventDefault();
-        inputElement.value = activeItem.textContent;
-        autocompleteContainer.classList.toggle('hidden', true);
-        this.isFormDirty = true;
-      }
-
-      // Escape
-      else if (e.key === 'Escape') {
-        autocompleteContainer.classList.toggle('hidden', true);
-      }
-    });
   }
 
   validateBinomialNomenclature(value, type) {
@@ -572,8 +394,10 @@ class FungiSampleForm {
             e.target.value = formattedValue;
 
             // Check and auto-complete authority after formatting
-            setTimeout(() => this.autoCompleteAuthority(), 300);
+            this.autoCompleteAuthority();
           });
+          // a picked suggestion does not leave the field
+          this.formFields[field].addEventListener('change', () => this.autoCompleteAuthority());
         }
         // Special handling for authority field
         else if (field === 'authority') {

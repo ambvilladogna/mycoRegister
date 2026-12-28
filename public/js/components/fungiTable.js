@@ -288,11 +288,6 @@ class FungiTableComponent {
   handleDatabaseChanges = async () => {
     const searchTerm = this.searchInput.value.trim();
     await this.loadFungiSamples(searchTerm, this.sortField, this.sortDirection);
-    if (this.fungiSamples.length > 0) {
-      console.log('Updating autocompletion...');
-      await this.fungiSampleForm.refreshAutocompleteData();
-      // await this.fungiSampleForm.refreshAuthorityCache();
-    }
   }
 
   setupLoginListener() {

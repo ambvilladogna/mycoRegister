@@ -1,4 +1,5 @@
 // List Species Modal component
+import { attachAutocomplete } from './autocomplete.js';
 import L from 'leaflet';
 import ModalUtils from '../utils/modal.js';
 import { buildSelector, withinRadius, uniqueSpecies, withCensusDetails, renderReport } from '../utils/speciesReport.js';
@@ -8,17 +9,6 @@ const cssUrl = new URL('/css/species-report.css', window.location.origin).href;
 const THUNDERFOREST_API_KEY = __THUNDERFOREST_API_KEY__;
 
 const listSpeciesModal = {
-  // Autocomplete values
-  getLocalityAutocomplete: async function () {
-    const values = await this.fungiService.getAllUniqueValues('locality');
-    return values.sort((a, b) => a.localeCompare(b));
-  },
-
-  getCollectorAutocomplete: async function () {
-    const values = await this.fungiService.getAllUniqueValues('collector');
-    return values.sort((a, b) => a.localeCompare(b));
-  },
-
   addLocalityField: function (container, index) {
     const fieldGroup = document.createElement('div');
     fieldGroup.className = 'form-group';
@@ -31,7 +21,7 @@ const listSpeciesModal = {
     container.appendChild(fieldGroup);
 
     const input = fieldGroup.querySelector(`#locality-${index}`);
-    this.setupAutocomplete(input, this.getLocalityAutocomplete.bind(this));
+    attachAutocomplete(input, text => this.fungiService.findValues('locality', text));
     this.setupFieldWatcher(input, container, 'locality');
   },
 
@@ -47,128 +37,8 @@ const listSpeciesModal = {
     container.appendChild(fieldGroup);
 
     const input = fieldGroup.querySelector(`#collector-${index}`);
-    this.setupAutocomplete(input, this.getCollectorAutocomplete.bind(this));
+    attachAutocomplete(input, text => this.fungiService.findValues('collector', text));
     this.setupFieldWatcher(input, container, 'collector');
-  },
-
-  setupAutocomplete: function (inputElement, getDataFunction) {
-    // Create autocomplete container
-    const autocompleteContainer = document.createElement('div');
-    autocompleteContainer.classList.add('hidden');
-    autocompleteContainer.classList.add('autocomplete-container');
-
-    // Store reference to container on the input element
-    inputElement.autocompleteContainer = autocompleteContainer;
-
-    // Insert container after input
-    inputElement.parentNode.insertBefore(autocompleteContainer, inputElement.nextSibling);
-
-    // Add input event listener
-    inputElement.addEventListener('input', async () => {
-      const inputValue = inputElement.value.trim().toLowerCase();
-
-      // Close autocomplete list if input is empty
-      if (!inputValue) {
-        autocompleteContainer.classList.toggle('hidden', true);
-        return;
-      }
-
-      // Get the suggestions
-      const suggestions = await getDataFunction();
-
-      // Filter suggestions based on input
-      const matches = suggestions.filter(value =>
-        value && value.toString().toLowerCase().includes(inputValue)
-      );
-
-      // Display matches
-      if (matches.length > 0) {
-        autocompleteContainer.innerHTML = '';
-        autocompleteContainer.classList.toggle('hidden', false);
-
-        matches.forEach(match => {
-          const item = document.createElement('div');
-          item.className = 'autocomplete-item';
-          item.textContent = match;
-          item.classList.add('autocomplete-item');
-
-          item.addEventListener('click', () => {
-            inputElement.value = match;
-            autocompleteContainer.classList.toggle('hidden', true);
-          });
-
-          item.addEventListener('mouseover', () => {
-            // Remove active class from all items
-            autocompleteContainer.querySelectorAll('.autocomplete-item').forEach(i => {
-              i.classList.remove('active');
-            });
-            item.classList.add('active');
-          });
-
-          item.addEventListener('mouseout', () => {
-            item.classList.remove('active');
-          });
-
-          autocompleteContainer.appendChild(item);
-        });
-      } else {
-        autocompleteContainer.classList.toggle('hidden', true);
-      }
-    });
-
-    // Hide autocomplete when clicking outside (on the modal, so that it goes away with it)
-    inputElement.closest('.modal').addEventListener('click', (e) => {
-      if (e.target !== inputElement) {
-        autocompleteContainer.classList.toggle('hidden', true);
-      }
-    });
-
-    // Handle keyboard navigation
-    inputElement.addEventListener('keydown', (e) => {
-      const items = autocompleteContainer.querySelectorAll('.autocomplete-item');
-      let activeItem = autocompleteContainer.querySelector('.autocomplete-item.active');
-
-      // Down arrow
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        if (!activeItem) {
-          if (items[0]) {
-            items[0].classList.add('active');
-          }
-        } else {
-          const nextItem = activeItem.nextElementSibling;
-          if (nextItem) {
-            activeItem.classList.remove('active');
-            nextItem.classList.add('active');
-          }
-        }
-      }
-
-      // Up arrow
-      else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        if (activeItem) {
-          const prevItem = activeItem.previousElementSibling;
-          if (prevItem) {
-            activeItem.classList.remove('active');
-            prevItem.classList.add('active');
-          }
-        }
-      }
-
-      // Enter
-      else if (e.key === 'Enter' && activeItem) {
-        e.preventDefault();
-        inputElement.value = activeItem.textContent;
-        autocompleteContainer.classList.toggle('hidden', true);
-      }
-
-      // Escape
-      else if (e.key === 'Escape' && !autocompleteContainer.classList.contains('hidden')) {
-        e.preventDefault(); // close the suggestions, not the modal
-        autocompleteContainer.classList.toggle('hidden', true);
-      }
-    });
   },
 
   setupFieldWatcher: function (input, container, fieldType) {

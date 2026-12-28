@@ -156,6 +156,14 @@ class FungiService {
     return [...new Set(samples.map(sample => sample[key]).filter(Boolean))];
   }
 
+  // Values of a field containing text, for autocompletion
+  async findValues(field, text) {
+    const wanted = text.toLowerCase();
+    return (await this.getAllUniqueValues(field))
+      .filter(value => String(value).toLowerCase().includes(wanted))
+      .sort((a, b) => String(a).localeCompare(String(b), 'it', { numeric: true }));
+  }
+
   // Genera starting with val: from the census, from the samples if the census has none
   async getGenus(val) {
     const prefix = val.charAt(0).toUpperCase() + val.slice(1).toLowerCase();
