@@ -18,6 +18,7 @@ class DatabaseService extends EventTarget {
         this.localDbName = 'inventory_local';
         this.localDB = null;
         this.syncHandler = null;
+        this.initialSyncDone = false; // true once this local DB has received a full pull
         this.syncState = 'inactive'; // inactive, active, change, paused, error
         this.syncDebounceTimeout = null;
         this.syncDebounceDelay = 300; // ms - prevents rapid state changes
@@ -31,6 +32,24 @@ class DatabaseService extends EventTarget {
 
     async init() {                       // local DB only, call early
         this.localDB ??= new PouchDB(this.localDbName);
+        // _local docs are not replicated, and live and die with this DB
+        try {
+            await this.localDB.get('_local/initial-sync');
+            this.initialSyncDone = true;
+        } catch (error) {
+            if (error.status !== 404) console.warn('Cannot read initial sync marker:', error);
+        }
+    }
+
+    async _markInitialSync() {
+        if (this.initialSyncDone) return;
+        this.initialSyncDone = true;
+        this.dispatchEvent(new CustomEvent('sync:initial-done'));
+        try {
+            await this.localDB.put({ _id: '_local/initial-sync' });
+        } catch (error) {
+            console.warn('Cannot save initial sync marker:', error);
+        }
     }
 
     async start() {                      // listeners + startup sync, call last
@@ -80,6 +99,11 @@ class DatabaseService extends EventTarget {
         }).on('error', error => {
             console.error('PouchDB sync error:', error);
             this._syncFailed(error);
+        });
+
+        // Not the 'paused' of sync(): that one can fire when only the push is idle
+        this.syncHandler.pull.on('paused', error => {
+            if (!error) this._markInitialSync();
         });
     }
 

@@ -310,8 +310,12 @@ class FungiTableComponent {
       if (was && !this.isSyncing && this.pendingChanges) {
         this.pendingChanges = false;
         this.handleDatabaseChanges();
+      } else if (!this.dbService.initialSyncDone && !this.isLoading && this.fungiSamples.length === 0) {
+        this.updateEmptyMessage();
       }
     });
+    // Also covers an empty remote db, where no change event ever arrives
+    this.dbService.addEventListener('sync:initial-done', () => this.handleDatabaseChanges());
   }
 
   setupDbChangeListener() {
@@ -385,6 +389,7 @@ class FungiTableComponent {
     } catch (error) {
       console.error('Error loading fungi samples:', error);
       this.showError("Errore durante il caricamento dati. Prova ancora.");
+      if (this.fungiSamples.length === 0) this.noRecordsMessage.classList.add('hidden');
       this.docsCount.textContent = `Errore. 'loadFungiSamples': ${error.message}`;
     } finally {
       stopSpinner();
@@ -499,6 +504,7 @@ class FungiTableComponent {
 
     // Show no records message if empty
     if (this.fungiSamples.length === 0) {
+      this.updateEmptyMessage();
       this.noRecordsMessage.classList.remove('hidden');
       return;
     }
@@ -545,6 +551,19 @@ class FungiTableComponent {
 
     // Update sort indicators
     this.updateSortIndicators();
+  }
+
+  // An empty table means "no match" only if the data has been downloaded
+  updateEmptyMessage() {
+    let text = 'Nessun campione trovato. Prova una diversa chiave di ricerca o aggiungi un nuovo campione.';
+    if (!this.dbService.initialSyncDone) {
+      const stalled = this.dbService.syncState === 'error' || !this.authService.isSyncOnline();
+      text = stalled
+        ? 'Dati non ancora scaricati del tutto. Il download riprenderà appena il server sarà raggiungibile.'
+        : 'Primo download dei dati in corso...';
+      this.docsCount.textContent = '';
+    }
+    this.noRecordsMessage.textContent = text;
   }
 
   updateSortIndicators() {
