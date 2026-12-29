@@ -10,15 +10,28 @@ class FakePouchDB {
     static reset() { FakePouchDB.syncs = []; }
     static plugin() {}
     constructor(name, options) { this.name = name; this.options = options; }
+    // _local docs only: the initial sync marker
+    docs = new Map();
+    async get(id) {
+        if (!this.docs.has(id)) throw Object.assign(new Error('missing'), { status: 404 });
+        return this.docs.get(id);
+    }
+    async put(doc) { this.docs.set(doc._id, doc); }
     sync() {
         const handlers = {};
+        const pullHandlers = {};
         const handle = {
             cancelled: false,
             remote: arguments[0],
             on(event, fn) { handlers[event] = fn; return handle; },
             // like PouchDB, a cancelled sync emits nothing more
             emit(event, arg) { if (!handle.cancelled) handlers[event]?.(arg); },
-            cancel() { handle.cancelled = true; }
+            cancel() { handle.cancelled = true; },
+            // the pull replication has events of its own
+            pull: {
+                on(event, fn) { pullHandlers[event] = fn; return this; },
+                emit(event, arg) { if (!handle.cancelled) pullHandlers[event]?.(arg); }
+            }
         };
         FakePouchDB.syncs.push(handle);
         return handle;
@@ -262,5 +275,19 @@ describe('sync failures and races', () => {
         const sent = calls.filter(c => c.url.includes('/db/')).map(c => c.headers.authorization);
         assert.deepEqual(sent, ['Bearer T1', 'Bearer T2']);
         assert.equal(started(), 1);
+    });
+});
+
+describe('initial sync marker', () => {
+    it('is set only when the pull pauses without error', async () => {
+        const { dbService } = await boot({ handler: () => refreshOk() });
+        await dbService.start();
+        await wait(20);
+        const [sync] = FakePouchDB.syncs;
+        sync.emit('paused'); // can mean that only the push is idle
+        sync.pull.emit('paused', new Error('offline'));
+        assert.equal(dbService.initialSyncDone, false);
+        sync.pull.emit('paused');
+        assert.equal(dbService.initialSyncDone, true);
     });
 });
