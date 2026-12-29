@@ -46,8 +46,8 @@ const fungiSampleModel = {
     // ],
     sampleTypes: [
         { value: 'exsiccata', label: 'Exsiccata' },
-        { value: 'collected', label: 'Raccolti' },
-        { value: 'census', label: 'Censiti' },
+        { value: 'collected', label: 'Osservazioni' },
+        { value: 'census', label: 'Nomenclatura' },
     ],
     tableHeaders: [
         { field: 'createdAt', label: 'Creato il', sortable: true },
