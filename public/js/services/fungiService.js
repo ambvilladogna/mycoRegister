@@ -1,5 +1,7 @@
 // Fungi samples and taxon names: the only module that knows the document shapes and queries
 
+import { formatTaxonName } from '../utils/taxonName.js';
+
 const NO_LIMIT = 4294967295; // PouchDB 9 default is 25; limit is a uint32
 const TEXT_FIELDS = ['taxonGenus', 'taxonSpecies', 'authority', 'collector', 'locality', 'localityElevation',
   'localityCoordinates', 'habitat', 'notes', 'determiner', 'exsiccataCode'];
@@ -107,7 +109,7 @@ class FungiService {
     const found = result.docs.filter(doc => words.every(word =>
       TEXT_FIELDS.some(field => doc[field] && String(doc[field]).toLowerCase().includes(word))));
 
-    const keys = census ? ['taxonGenus', 'taxonSpecies'] : [sortBy];
+    const keys = census || sortBy === 'taxon' ? ['taxonGenus', 'taxonSpecies'] : [sortBy];
     const dir = sortOrder === 'asc' ? 1 : -1;
     found.sort((a, b) => {
       for (const key of keys) {
@@ -192,7 +194,7 @@ class FungiService {
     if (!doc) return {};
     const result = { taxonGenus: genus, taxonSpecies: species, authority: `${doc.authority} ${doc.year}` };
     if (!isCurrentName(doc)) {
-      result.currentName = `<i>${doc.acceptedGenus} ${doc.acceptedSpecies}</i> ${doc.acceptedAuthority} ${doc.acceptedYear}`;
+      result.currentName = `${formatTaxonName(doc.acceptedGenus, doc.acceptedSpecies)} ${doc.acceptedAuthority} ${doc.acceptedYear}`;
     }
     return result;
   }

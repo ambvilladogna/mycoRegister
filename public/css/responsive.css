@@ -25,6 +25,11 @@
     font-size: 1.25rem;
   }
 
+  /* Sample table: no authority and year after the name */
+  .sample-authority {
+    display: none;
+  }
+
   /* Data filter */
   .filter-row {
     flex-direction: column;

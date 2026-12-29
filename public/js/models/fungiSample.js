@@ -55,6 +55,7 @@ const fungiSampleModel = {
         { field: 'updatedAt', label: 'Aggiornato il', sortable: true },
         { field: 'updatedBy', label: 'Aggiornato da', sortable: true },
         { field: 'type', label: 'Tipo', sortable: true },
+        { field: 'taxon', label: 'Nome', sortable: true }, // display only: genus + species + authority
         { field: 'taxonGenus', label: 'Genere', sortable: true },
         { field: 'taxonSpecies', label: 'Specie', sortable: true },
         { field: 'authority', label: 'Autore', sortable: false },

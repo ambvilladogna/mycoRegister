@@ -8,6 +8,7 @@ import DOMPurify from 'dompurify';
 import { UserPreferences } from '../utils/userPreferences.js';
 import { spinner } from './spinner.js';
 import { isCurrentName } from '../services/fungiService.js';
+import { formatTaxonName } from '../utils/taxonName.js';
 
 class FilterPreferences extends UserPreferences {
   constructor() {
@@ -122,11 +123,11 @@ class FungiTableComponent {
     const width = window.innerWidth;
 
     if (width <= 768) {
-      return ['taxonGenus', 'taxonSpecies', 'collectionDate'];
+      return ['taxon', 'collectionDate'];
     } else if (width <= 1024) {
-      return ['taxonGenus', 'taxonSpecies', 'collectionDate', 'locality', 'habitat'];
+      return ['taxon', 'collectionDate', 'locality', 'habitat'];
     } else {
-      return ['taxonGenus', 'taxonSpecies', 'authority', 'collectionDate', 'locality', 'habitat', 'collector'];
+      return ['taxon', 'collectionDate', 'locality', 'habitat', 'collector'];
     }
   }
 
@@ -369,8 +370,8 @@ class FungiTableComponent {
 
       if (this.isShowingCensus() && this.fungiSamples.length > 0) {
         this.fungiSamples.forEach(sample => {
-          sample.fullName = `<i>${sample.taxonGenus} ${sample.taxonSpecies}</i> ${sample.authority} ${sample.year}`;
-          sample.currName = `${isCurrentName(sample) ? '' : '<i>' + sample.acceptedGenus + ' ' + sample.acceptedSpecies + '</i> ' + sample.acceptedAuthority + ' ' + sample.acceptedYear}`;
+          sample.fullName = `${formatTaxonName(sample.taxonGenus, sample.taxonSpecies)} ${sample.authority} ${sample.year}`;
+          sample.currName = `${isCurrentName(sample) ? '' : formatTaxonName(sample.acceptedGenus, sample.acceptedSpecies) + ' ' + sample.acceptedAuthority + ' ' + sample.acceptedYear}`;
         });
       }
 
@@ -398,9 +399,7 @@ class FungiTableComponent {
     }
 
     const validSortFields = [
-      'taxonGenus',
-      'taxonSpecies',
-      'authority',
+      'taxon',
       'collectionDate',
       'locality',
       'habitat',
@@ -422,7 +421,9 @@ class FungiTableComponent {
     return data.slice().sort((a, b) => {
       // Helper function to safely get field value
       const getFieldValue = (obj, field) => {
-        const value = obj[field];
+        const value = field === 'taxon'
+          ? `${obj.taxonGenus ?? ''} ${obj.taxonSpecies ?? ''}`
+          : obj[field];
         if (value === null || value === undefined) return '';
         return String(value).toLowerCase();
       };
@@ -523,12 +524,17 @@ class FungiTableComponent {
       this.visibleFields.forEach(fieldConfig => {
         const cell = document.createElement('td');
 
-        if (fieldConfig.field === 'taxonGenus' || fieldConfig.field === 'taxonSpecies') {
-          cell.classList.add('italic');
-        }
-
         // Format value based on field type
-        if (fieldConfig.field === 'collectionDate') {
+        if (fieldConfig.field === 'taxon') {
+          cell.innerHTML = DOMPurify.sanitize(formatTaxonName(sample.taxonGenus, sample.taxonSpecies));
+          if (sample.authority) {
+            // a text node: sample values are user input, never parsed as HTML
+            const authority = document.createElement('span');
+            authority.className = 'sample-authority'; // hidden on narrow screens
+            authority.textContent = ` ${sample.authority}`;
+            cell.append(authority);
+          }
+        } else if (fieldConfig.field === 'collectionDate') {
           cell.textContent = this.formatDate(sample[fieldConfig.field]);
         } else {
           if (fieldConfig.field === 'fullName' || fieldConfig.field === 'currName') {

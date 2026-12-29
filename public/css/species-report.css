@@ -66,14 +66,6 @@ body {
     margin-bottom: 5px;
 }
 
-.species-name .genus {
-    font-style: italic;
-}
-
-.species-name .species {
-    font-style: italic;
-}
-
 .species-lineage {
     font-size: 0.9em;
     color: #6c757d;

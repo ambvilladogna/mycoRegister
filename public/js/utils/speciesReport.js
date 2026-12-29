@@ -1,6 +1,7 @@
 // The species list report: from filter values to the HTML document. No DOM, no database.
 
 import { isCurrentName } from '../services/fungiService.js';
+import { escapeHtml, formatTaxonName } from './taxonName.js';
 
 // Selector on the samples for the filters of the form
 function buildSelector({ dateFrom, dateTo, useCoordinates, localities = [], collectors = [] }) {
@@ -56,22 +57,17 @@ async function withCensusDetails(speciesList, getCensusTaxon) {
   }));
 }
 
-// Database strings are text in the report, never markup
-const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g,
-  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
 const itDate = date => new Date(date).toLocaleDateString('it-IT');
 
 function renderSpecies({ genus, species, authority, lineage, currentName, currentAuth }) {
   const synonym = currentName ? `
                         <div class="synonym-info">
-                            <span class="synonym-label">Sinonimo di:</span><i> ${escapeHtml(currentName)}</i> ${escapeHtml(currentAuth)}
+                            <span class="synonym-label">Sinonimo di:</span> ${formatTaxonName(currentName)} ${escapeHtml(currentAuth)}
                         </div>` : '';
   return `
                     <div class="species-item">
                         <div class="species-name">
-                            <span class="genus">${escapeHtml(genus)}</span>
-                            <span class="species">${escapeHtml(species)}</span>
+                            ${formatTaxonName(genus, species)}
                             ${escapeHtml(authority)}
                         </div>
                         <div class="species-lineage">
