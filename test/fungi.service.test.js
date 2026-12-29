@@ -62,6 +62,13 @@ describe('FungiService: search', () => {
             assert.deepEqual(result.docs.map(doc => doc.taxonSpecies), ['badius'], term);
         }
     });
+    it('suggests names from a single word matching genus or species, genus first', async () => {
+        const { fungiService } = service([
+            census('Amanita', 'muscaria'), census('Muscinupta', 'laevis'), census('Boletus', 'badius')
+        ]);
+        assert.deepEqual(await fungiService.getNames('Musc'), ['Muscinupta laevis', 'Amanita muscaria']);
+        assert.deepEqual(await fungiService.getNames('ama mus'), ['Amanita muscaria']);
+    });
     it('reads years as publication years in the census, and month names as words', async () => {
         const { fungiService } = service([
             census('Boletus', 'badius', { year: '1818', acceptedGenus: 'Imleria', acceptedSpecies: 'badia', acceptedYear: '1971' }),
@@ -85,10 +92,9 @@ describe('FungiService: taxon names', () => {
     ];
     it('genus and species by prefix, census first, samples as a fallback', async () => {
         const { fungiService } = service(docs());
-        assert.deepEqual(await fungiService.getGenus('am'), ['Amanita']);
-        assert.deepEqual(await fungiService.getGenus('rus'), ['Russula']);
-        assert.deepEqual(await fungiService.getSpecies('Amanita', 'ph'), ['phalloides']);
-        assert.deepEqual(await fungiService.getSpecies('Russula', 'i'), ['ignota']);
+        assert.deepEqual(await fungiService.getNames('am ph'), ['Amanita phalloides']);
+        assert.deepEqual(await fungiService.getNames('rus'), ['Russula ignota']);
+        assert.deepEqual(await fungiService.getNames('phal'), ['Amanita phalloides']);
     });
     it('authority, with the current name for a synonym only', async () => {
         const { fungiService } = service(docs());
@@ -98,12 +104,12 @@ describe('FungiService: taxon names', () => {
     });
     it('reads the database once, and again after a change or an own write', async () => {
         const { fungiService, db } = service(docs());
-        await Promise.all([fungiService.getGenus('a'), fungiService.getAllUniqueValues('collector')]);
-        await fungiService.getSpecies('Amanita', 'm');
+        await Promise.all([fungiService.getNames('a'), fungiService.getAllUniqueValues('collector')]);
+        await fungiService.getNames('amanita m');
         assert.equal(db.reads, 1);
         db.docs.push(census('Agaricus', 'campestris'));
         db.change();
-        assert.deepEqual(await fungiService.getGenus('ag'), ['Agaricus']);
+        assert.deepEqual(await fungiService.getNames('ag'), ['Agaricus campestris']);
         await fungiService.create(sample({ collector: 'Bruno' }));
         assert.deepEqual(await fungiService.getAllUniqueValues('collector'), ['Anna', 'Bruno']);
         assert.equal(db.reads, 3);

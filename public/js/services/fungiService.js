@@ -175,33 +175,31 @@ class FungiService {
       .sort((a, b) => String(a).localeCompare(String(b), 'it', { numeric: true }));
   }
 
-  // Genera starting with val: from the census, from the samples if the census has none
-  async getGenus(val) {
-    const prefix = val.charAt(0).toUpperCase() + val.slice(1).toLowerCase();
-    const { census, used } = await this._index();
-    const matching = taxa => [...taxa.keys()].filter(genus => genus.startsWith(prefix)).sort();
-    const found = matching(census);
-    return found.length ? found : matching(used);
-  }
-
-  async getSpecies(genus, val) {
-    const { census, used } = await this._index();
-    const matching = taxa => [...(taxa.get(genus)?.keys() ?? [])].filter(species => species.startsWith(val)).sort();
-    const found = matching(census);
-    return found.length ? found : matching(used);
-  }
-
-  // Full names matching what has been typed: the first word starts the genus, the rest the species
+  // Full names matching what has been typed, from the census, from the samples if
+  // the census has none. A single word starts the genus or the species (genus
+  // matches first); with more words the first is the genus, the rest the species.
   async getNames(text, limit = 50) {
-    const [genus, ...rest] = text.trim().split(/\s+/);
-    if (!genus) return [];
-    const species = rest.join(' ').toLowerCase();
-    const names = [];
-    for (const match of await this.getGenus(genus)) {
-      names.push(...(await this.getSpecies(match, species)).map(found => `${match} ${found}`));
-      if (names.length >= limit) break;
-    }
-    return names.slice(0, limit);
+    const [first, ...rest] = text.trim().toLowerCase().split(/\s+/);
+    if (!first) return [];
+    const single = !rest.length;
+    const species = rest.join(' ');
+
+    const matching = taxa => {
+      const byGenus = [];
+      const bySpecies = [];
+      for (const [genus, epithets] of taxa) {
+        const genusMatches = genus.toLowerCase().startsWith(first);
+        for (const epithet of epithets.keys()) {
+          if (genusMatches && epithet.startsWith(species)) byGenus.push(`${genus} ${epithet}`);
+          else if (single && epithet.startsWith(first)) bySpecies.push(`${genus} ${epithet}`);
+        }
+      }
+      return [...byGenus.sort(), ...bySpecies.sort()];
+    };
+
+    const { census, used } = await this._index();
+    const found = matching(census);
+    return (found.length ? found : matching(used)).slice(0, limit);
   }
 
   // The census document of a taxon (undefined if it is not in the census)
