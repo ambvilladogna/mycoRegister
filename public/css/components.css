@@ -517,11 +517,6 @@ textarea {
   gap: 8px;
 }
 
-.refresh-gps-btn {
-  padding: 8px 12px;
-  min-width: auto;
-}
-
 .gps-status {
   font-size: 0.9em;
   --gps-color: #666;

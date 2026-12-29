@@ -185,15 +185,7 @@
                             <!-- Locality Information -->
                             <div class="form-section">
                                 <h3>Informazioni sulla Località</h3>
-                                <div class="form-row" id="gpsCheckbox">
-                                    <div class="form-group">
-                                        <label>
-                                            <input type="checkbox" id="useGPS" name="useGPS">
-                                            Usa localizzazione
-                                        </label>
-                                    </div>
-                                </div>
-                                <div class="form-row" id="manualLocalityRow">
+                                <div class="form-row">
                                     <div class="form-group">
                                         <label for="locality">Località*</label>
                                         <input type="text" id="locality" name="locality" required>
@@ -201,20 +193,7 @@
                                             class="clear-form-input-btn hidden">&times;</button>
                                     </div>
                                 </div>
-                                <div class="form-row hidden" id="gpsCoordinatesRow">
-                                    <div class="form-group">
-                                        <label for="localityCoordinates">Coordinate</label>
-                                        <div class="gps-input-container">
-                                            <input type="text" id="gpsCoordinates" name="gpsCoordinates"
-                                                placeholder="Acquisizione coordinate..." readonly class="flex1">
-                                            <button type="button" id="refreshGPS" class="btn secondary"
-                                                class="refresh-gps-btn"
-                                                title="Aggiorna coordinate">🔄</button>
-                                            <span id="gpsStatus" class="gps-status"></span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="form-row" id="manualLocalityDetailsRow">
+                                <div class="form-row">
                                     <div class="form-group">
                                         <label for="localityElevation">Altezza</label>
                                         <input type="text" id="localityElevation" name="localityElevation">
@@ -227,6 +206,13 @@
                                             placeholder="e.g., 45.123, -122.456">
                                         <button type="button" id="clear-localityCoordinates"
                                             class="clear-form-input-btn hidden">&times;</button>
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="gps-input-container">
+                                        <button type="button" id="captureGPS" class="btn secondary">📍 Usa la mia
+                                            posizione</button>
+                                        <span id="gpsStatus" class="gps-status"></span>
                                     </div>
                                 </div>
                             </div>

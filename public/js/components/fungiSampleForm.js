@@ -4,22 +4,6 @@
 
 import { attachAutocomplete } from './autocomplete.js';
 import DOMPurify from 'dompurify';
-import { UserPreferences } from '../utils/userPreferences.js';
-
-class FungiFormPreferences extends UserPreferences {
-  constructor() {
-    super('fungiSampleFormPreferences');
-  }
-
-  saveLastFieldValue(field, value) {
-    this.set(`last-${field}`, value);
-  }
-
-  getLastFieldValue(field) {
-    return this.get(`last-${field}`, '');
-  }
-}
-
 const GPS_MAX_ACCURACY_M = 100;
 const GPS_OPTIONS = { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 };
 
@@ -31,21 +15,9 @@ class FungiSampleForm {
     this.currentId = null;
     this.isEditing = false;
     this.isFormDirty = false;
-    this.originalFormData = {}
-    this.savedFormFields = [
-      'collector',
-      'collectionDate',
-      'locality',
-      'localityElevation',
-      'localityCoordinates',
-      'habitat',
-      'notes',
-      'determiner',
-      'exsiccataCode',
-      'useGPS'
-    ]
-    this.isGPSMode = false;
+    this.authorityKey = ''; // taxon the authority field belongs to
     this.isCapturingGPS = false;
+    this.gpsRequest = 0;
   }
 
   // Initialize form
@@ -63,15 +35,8 @@ class FungiSampleForm {
     this.cancelBtn = document.getElementById('cancel-edit');
     this.sampleInfo = document.getElementById('sampleInfo');
 
-    // Get GPS-related elements
-    this.gpsCheckbox = document.getElementById('gpsCheckbox');
-    this.useGPS = document.getElementById('useGPS');
-    this.gpsCoordinatesRow = document.getElementById('gpsCoordinatesRow');
-    this.gpsCoordinatesInput = document.getElementById('gpsCoordinates');
-    this.refreshGPSBtn = document.getElementById('refreshGPS');
+    this.captureGPSBtn = document.getElementById('captureGPS');
     this.gpsStatusSpan = document.getElementById('gpsStatus');
-    this.manualLocalityRow = document.getElementById('manualLocalityRow');
-    this.manualLocalityDetailsRow = document.getElementById('manualLocalityDetailsRow');
 
     // Get all form input fields
     this.formFields = {};
@@ -89,8 +54,6 @@ class FungiSampleForm {
 
     // Set up event listeners
     this.setupEventListeners();
-
-    this.fungiFormPrefs = new FungiFormPreferences();
   }
 
   setupAutocomplete() {
@@ -132,47 +95,25 @@ class FungiSampleForm {
     return formatted;
   }
 
-  // Check and auto-complete authority field and current name
-  async autoCompleteAuthority() {
-    const genusField = this.formFields.taxonGenus;
-    const speciesField = this.formFields.taxonSpecies;
-    const authorityField = this.formFields.authority;
-    const currentNameField = document.getElementById('currentName');
-    const currentNameRow = document.getElementById('currentNameRow');
+  // Authority and current name are not typed: they follow genus and species
+  async updateTaxonInfo() {
+    const { taxonGenus, taxonSpecies, authority } = this.formFields;
+    const taxon = () => `${taxonGenus.value.trim()}|${taxonSpecies.value.trim()}`;
+    const key = taxon();
+    const [genus, species] = key.split('|');
+    const found = genus && species ? await this.fungiService.getAuthority(genus, species) : {};
+    if (taxon() !== key) return; // the taxon changed while searching
 
-    if (!genusField || !speciesField || !authorityField) return;
+    // a stored authority unknown to the census is kept as long as the taxon is the same
+    if (key !== this.authorityKey) authority.value = found.authority || '';
+    else if (!authority.value) authority.value = found.authority || '';
+    this.authorityKey = key;
+    this.showCurrentName(found.currentName);
+  }
 
-    const genus = genusField.value.trim();
-    const species = speciesField.value.trim();
-
-    if (!genus || !species) {
-      // Clear authority if genus or species is empty
-      if (!authorityField.value.trim() || authorityField.dataset.autoCompleted === 'true') {
-        authorityField.value = '';
-        authorityField.dataset.autoCompleted = 'false';
-      }
-      return;
-    }
-
-    const foundAuthority = await this.fungiService.getAuthority(genus, species);
-    if (Object.keys(foundAuthority).length === 0 &&
-      foundAuthority.constructor === Object) {
-      // Clear authority if it was auto-completed but combination no longer exists
-      if (authorityField.dataset.autoCompleted === 'true') {
-        authorityField.value = '';
-        authorityField.dataset.autoCompleted = 'false';
-      }
-    } else {
-      // Only auto-complete if authority field is empty or was previously auto-completed
-      if (!authorityField.value.trim() || authorityField.dataset.autoCompleted === 'true') {
-        authorityField.value = foundAuthority.authority;
-        authorityField.dataset.autoCompleted = 'true';
-        if (foundAuthority.currentName) {
-          currentNameField.innerHTML = DOMPurify.sanitize(foundAuthority.currentName);
-          currentNameRow.classList.remove('hidden');
-        }
-      }
-    }
+  showCurrentName(html = '') {
+    document.getElementById('currentName').innerHTML = DOMPurify.sanitize(html);
+    document.getElementById('currentNameRow').classList.toggle('hidden', !html);
   }
 
   // Function to show clear button when field has content
@@ -189,48 +130,6 @@ class FungiSampleForm {
     }
   }
 
-  // Toggle GPS mode
-  toggleGPSMode(enabled) {
-    this.isGPSMode = enabled;
-
-    if (enabled) {
-      // Hide manual locality fields
-      this.manualLocalityRow.classList.toggle('hidden', true);
-      this.manualLocalityDetailsRow.classList.toggle('hidden', true);
-
-      if (this.formFields.locality) {
-        this.formFields.locality.value = '';
-        this.formFields.locality.removeAttribute('required');
-      }
-
-      // Show GPS coordinates row
-      this.gpsCoordinatesRow.classList.toggle('hidden', false);
-
-      // Clear manual fields
-      if (this.formFields.localityElevation) this.formFields.localityElevation.value = '';
-      if (this.formFields.localityCoordinates) this.formFields.localityCoordinates.value = '';
-
-      // Capture GPS coordinates
-      this.captureGPSCoordinates();
-    } else {
-      // Show manual locality fields
-      this.manualLocalityRow.classList.toggle('hidden', false);
-      this.manualLocalityDetailsRow.classList.toggle('hidden', false);
-
-      // Restore required attribute
-      if (this.formFields.locality) {
-        this.formFields.locality.setAttribute('required', '');
-      }
-
-      // Hide GPS coordinates row
-      this.gpsCoordinatesRow.classList.toggle('hidden', true);
-
-      // Clear GPS field
-      this.gpsCoordinatesInput.value = '';
-      this.gpsStatusSpan.textContent = '';
-    }
-  }
-
   setGPSStatus(state, text) {
     this.gpsStatusSpan.dataset.state = state;
     this.gpsStatusSpan.textContent = text;
@@ -242,21 +141,22 @@ class FungiSampleForm {
     });
   }
 
+  // Fill the coordinates field; on failure its content is left as it is
   async captureGPSCoordinates() {
     if (this.isCapturingGPS) return;
-
-    this.gpsCoordinatesInput.value = '';
 
     if (!navigator.geolocation) {
       this.setGPSStatus('error', 'GPS non disponibile');
       return;
     }
 
+    const request = ++this.gpsRequest;
     this.isCapturingGPS = true;
     this.setGPSStatus('acquiring', 'Acquisizione...');
 
     try {
       const { coords } = await this.getCurrentPosition();
+      if (request !== this.gpsRequest) return; // the form was closed meanwhile
       const accuracy = Math.round(coords.accuracy);
 
       // GPS is typically < 50 m; IP-based fixes are often > 1000 m
@@ -264,35 +164,24 @@ class FungiSampleForm {
         throw new Error(`Precisione GPS insufficiente (${accuracy}m)`);
       }
 
-      this.gpsCoordinatesInput.value =
+      this.formFields.localityCoordinates.value =
         `${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}`;
+      this.showClearButtonIfNeeded('localityCoordinates');
       this.setGPSStatus('success', `✓ (±${accuracy}m)`);
       this.isFormDirty = true;
 
     } catch (error) {
+      if (request !== this.gpsRequest) return;
       console.error('Error capturing GPS coordinates:', error);
       this.setGPSStatus('error', error.message || 'GPS non disponibile');
     } finally {
       this.isCapturingGPS = false;
     }
   }
+
   // Set up event listeners
   setupEventListeners() {
-    // GPS checkbox
-    if (this.useGPS) {
-      this.useGPS.addEventListener('change', (e) => {
-        this.isFormDirty = true;
-        this.toggleGPSMode(e.target.checked);
-      });
-    }
-
-    // GPS refresh button
-    if (this.refreshGPSBtn) {
-      this.refreshGPSBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        this.captureGPSCoordinates();
-      });
-    }
+    this.captureGPSBtn.addEventListener('click', () => this.captureGPSCoordinates());
 
     // Form submission
     this.form.addEventListener('submit', (e) => {
@@ -301,7 +190,7 @@ class FungiSampleForm {
     });
 
     // Use event delegation to handle all clear buttons with a single listener
-    this.form.addEventListener('click', function (event) {
+    this.form.addEventListener('click', (event) => {
       // Check if the clicked element is a clear button
       if (event.target.classList.contains('clear-form-input-btn') || event.target.classList.contains('clear-form-text-btn')) {
         const buttonId = event.target.id;
@@ -314,32 +203,16 @@ class FungiSampleForm {
 
         if (formElement) {
           // Clear the field based on its type
-          const tagName = formElement.tagName.toLowerCase();
-
           // works only with input text and textarea elements
           if (formElement.value !== undefined) {
             formElement.value = '';
           }
+          this.isFormDirty = true;
           // Hide the clear button after clearing
           event.target.classList.add('hidden');
 
           // Trigger change event to notify other scripts
           formElement.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-
-        // clear authorithy and current name when clearing taxon fields
-        if (fieldName === 'taxonGenus' || fieldName === 'taxonSpecies') {
-          const authorityField = document.getElementById('authority');
-          if (authorityField) {
-            authorityField.value = '';
-            authorityField.dataset.autoCompleted = 'false';
-          }
-          const currentNameField = document.getElementById('currentName');
-          if (currentNameField) {
-            currentNameField.innerHTML = '';
-            const currentNameRow = document.getElementById('currentNameRow');
-            currentNameRow.classList.add('hidden');
-          }
         }
       }
     });
@@ -393,20 +266,10 @@ class FungiSampleForm {
             const formattedValue = this.validateBinomialNomenclature(e.target.value, type);
             e.target.value = formattedValue;
 
-            // Check and auto-complete authority after formatting
-            this.autoCompleteAuthority();
+            this.updateTaxonInfo();
           });
           // a picked suggestion does not leave the field
-          this.formFields[field].addEventListener('change', () => this.autoCompleteAuthority());
-        }
-        // Special handling for authority field
-        else if (field === 'authority') {
-          this.formFields[field].addEventListener('input', () => {
-            this.isFormDirty = true;
-            this.showClearButtonIfNeeded(field);
-            // Mark that user has manually edited authority
-            this.formFields[field].dataset.autoCompleted = 'false';
-          });
+          this.formFields[field].addEventListener('change', () => this.updateTaxonInfo());
         }
         else {
           // Standard input handling for other fields
@@ -459,19 +322,8 @@ class FungiSampleForm {
     if (modalContent) {
       modalContent.scrollTop = 0;
     }
-    // Reset current name as hidden
-    const currentNameRow = document.getElementById('currentNameRow');
-    currentNameRow.classList.add('hidden');
-
-    // Show GPS option on new form
-    if (!this.isEditing) {
-      this.gpsCheckbox.classList.toggle('hidden', false);
-    }
-
     // Pre-set form fields values
     this.toggleExsiccataCodeField();
-    // saved fields
-    this.restoreLastFieldValues();
     // set collection date to today if empty
     if (document.getElementById('collectionDate').value === '') {
       const today = new Date().toISOString().split('T')[0];
@@ -499,68 +351,9 @@ class FungiSampleForm {
     document.body.classList.toggle('overflow-hidden', false);
   }
 
-  restoreLastFieldValues() {
-    // Restore last field values from user preferences
-    for (const field of this.savedFormFields) {
-      if (field === 'useGPS') {
-        const lastGPSValue = this.fungiFormPrefs.getLastFieldValue('useGPS');
-        if (lastGPSValue === 'true') {
-          this.useGPS.checked = true;
-          this.toggleGPSMode(true);
-        }
-        continue;
-      }
-
-      const lastValue = this.fungiFormPrefs.getLastFieldValue(field);
-      if (lastValue) {
-        const fieldElement = this.formFields[field];
-        if (fieldElement) {
-          fieldElement.value = lastValue;
-          this.showClearButtonIfNeeded(field);
-        }
-      }
-    }
-  }
-
-  saveLastFieldValues() {
-    // Save last field values in user preferences
-    for (const field of this.savedFormFields) {
-      if (field === 'useGPS') {
-        this.fungiFormPrefs.saveLastFieldValue('useGPS', this.useGPS.checked.toString());
-        continue;
-      }
-
-      const fieldValue = this.formFields[field] ? this.formFields[field].value.trim() : '';
-      this.fungiFormPrefs.saveLastFieldValue(field, fieldValue);
-    }
-  }
-
-  restoreDocFieldValues(doc) {
-    // Restore last field values from doc
-    for (const field of this.savedFormFields) {
-      if (field === 'useGPS') continue; // Skip GPS checkbox when editing
-
-      const fieldElement = this.formFields[field];
-      if (fieldElement) {
-        fieldElement.value = doc[field] || '';
-        this.showClearButtonIfNeeded(field);
-      }
-    }
-  }
-
   // Handle form submission
   async handleSubmit() {
     try {
-      // If GPS mode is active, copy coordinates to locality field
-      if (this.isGPSMode && this.gpsCoordinatesInput.value.trim()) {
-        if (this.formFields.locality) {
-          this.formFields.locality.value = this.gpsCoordinatesInput.value.trim();
-        }
-        if (this.formFields.localityCoordinates) {
-          this.formFields.localityCoordinates.value = this.gpsCoordinatesInput.value.trim();
-        }
-      }
-
       // Validate form data
       if (!this.validateForm()) {
         return;
@@ -568,9 +361,6 @@ class FungiSampleForm {
 
       // Get form data
       const fungiSampleData = this.getFormData();
-
-      // Save last field values in user preferences
-      this.saveLastFieldValues();
 
       // Determine if creating or updating
       let result;
@@ -619,12 +409,6 @@ class FungiSampleForm {
     return fungiSample;
   }
 
-  // Save the original form data for dirty check
-  saveOriginalFormData() {
-    this.originalFormData = this.getFormData();
-    this.isFormDirty = false;
-  }
-
   // Validate form data
   validateForm() {
     // Clear previous error messages
@@ -641,12 +425,6 @@ class FungiSampleForm {
         isValid = false;
       }
     });
-
-    // Special validation for GPS mode - check if coordinates were captured
-    if (this.isGPSMode && !this.gpsCoordinatesInput.value.trim()) {
-      this.showMessage('error', 'Coordinate GPS non disponibili');
-      isValid = false;
-    }
 
     return isValid;
   }
@@ -732,11 +510,6 @@ class FungiSampleForm {
         if (this.formFields[field] && fungiSample[field] !== undefined) {
           this.formFields[field].value = fungiSample[field] || '';
           this.showClearButtonIfNeeded(field);
-
-          // Reset auto-completion state for authority field
-          if (field === 'authority') {
-            this.formFields[field].dataset.autoCompleted = 'false';
-          }
         }
       }
 
@@ -745,27 +518,9 @@ class FungiSampleForm {
       // Open modal
       this.openModal();
 
-      // Override form fields pre-sets with loaded data
-      this.restoreDocFieldValues(fungiSample);
-
-      // Always hide GPS option when editing
-      this.gpsCheckbox.classList.toggle('hidden', true);
-      this.toggleGPSMode(false);
-      this.useGPS.checked = false;
-
-      // Verify currentName
-      const foundAuthority = await this.fungiService.getAuthority(fungiSample.taxonGenus, fungiSample.taxonSpecies);
-      if (foundAuthority && Object.keys(foundAuthority).length > 0 && foundAuthority.constructor === Object) {
-        if (foundAuthority.currentName) {
-          const currentNameField = document.getElementById('currentName');
-          currentNameField.innerHTML = DOMPurify.sanitize(foundAuthority.currentName);
-          const currentNameRow = document.getElementById('currentNameRow');
-          currentNameRow.classList.remove('hidden');
-        }
-      }
-
-      // Save original form data
-      this.saveOriginalFormData();
+      this.authorityKey = `${fungiSample.taxonGenus}|${fungiSample.taxonSpecies}`;
+      await this.updateTaxonInfo();
+      this.isFormDirty = false;
 
     } catch (err) {
       console.error('Error loading fungi sample for edit', err);
@@ -778,14 +533,10 @@ class FungiSampleForm {
     // Clear form
     this.form.reset();
 
-    // Reset GPS mode
-    this.isGPSMode = false;
-    this.useGPS.checked = false;
-    this.gpsCoordinatesRow.classList.toggle('hidden', true);
-    this.manualLocalityRow.classList.toggle('hidden', false);
-    this.manualLocalityDetailsRow.classList.toggle('hidden', false);
-    this.gpsCoordinatesInput.value = '';
+    this.gpsRequest++; // drop a position still being acquired
     this.gpsStatusSpan.textContent = '';
+    this.authorityKey = '';
+    this.showCurrentName();
 
     // Reset edit mode
     this.isEditing = false;
@@ -806,7 +557,6 @@ class FungiSampleForm {
 
     // Reset form dirty state
     this.isFormDirty = false;
-    this.originalFormData = {};
 
     if (this.modal) {
       const modalContent = this.modal.querySelector('.large-form-modal-content');
