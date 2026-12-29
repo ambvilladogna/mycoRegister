@@ -5,6 +5,8 @@ import { formatTaxonName } from '../utils/taxonName.js';
 const NO_LIMIT = 4294967295; // PouchDB 9 default is 25; limit is a uint32
 const TEXT_FIELDS = ['taxonGenus', 'taxonSpecies', 'authority', 'collector', 'locality', 'localityElevation',
   'localityCoordinates', 'habitat', 'notes', 'determiner', 'exsiccataCode'];
+// the current name of a synonym, held by census documents only
+const CENSUS_FIELDS = [...TEXT_FIELDS, 'acceptedGenus', 'acceptedSpecies'];
 // Italian month names and their abbreviations
 const MONTHS = {
   gennaio: 1, gen: 1, febbraio: 2, feb: 2, marzo: 3, mar: 3, aprile: 4, apr: 4,
@@ -80,9 +82,11 @@ class FungiService {
     return this.db.get(fungiSampleId);
   }
 
-  // Keyword search. 4-digit tokens are years, Italian month names are months, every other
-  // token must appear (case-insensitive, as plain text) in at least one field.
-  // sampleType 'census' searches the census instead of the samples.
+  // Keyword search. 4-digit tokens are years, every other token must appear
+  // (case-insensitive, as plain text) in at least one field.
+  // Samples: years and Italian month names filter the collection date.
+  // sampleType 'census' searches the census instead: years are publication years
+  // (of the listed or of the current name) and month names are plain words.
   async search(sampleType, searchTerm = '', sortBy = 'collectionDate', sortOrder = 'desc') {
     const census = sampleType === 'census';
     const conditions = census
@@ -91,12 +95,13 @@ class FungiService {
 
     const years = [], months = [], words = [];
     for (const token of searchTerm.toLowerCase().split(/\s+/).filter(Boolean)) {
-      if (/^\d{4}$/.test(token) && token >= '1900' && token <= '2100') years.push(Number(token));
-      else if (Object.hasOwn(MONTHS, token)) months.push(MONTHS[token]);
+      // names are published from 1753 on, samples are recent
+      if (/^\d{4}$/.test(token) && token >= (census ? '1700' : '1900') && token <= '2100') years.push(Number(token));
+      else if (!census && Object.hasOwn(MONTHS, token)) months.push(MONTHS[token]);
       else words.push(token);
     }
     const anyOf = list => (list.length === 1 ? list[0] : { $or: list });
-    if (years.length) {
+    if (years.length && !census) {
       conditions.push(anyOf(years.map(year => (
         { collectionDate: { $gte: `${year}-01-01`, $lt: `${year + 1}-01-01` } }))));
     }
@@ -105,9 +110,13 @@ class FungiService {
         { collectionDate: { $regex: new RegExp(`-${String(month).padStart(2, '0')}-`) } }))));
     }
 
+    const fields = census ? CENSUS_FIELDS : TEXT_FIELDS;
     const result = await this._find({ selector: { $and: conditions } });
     const found = result.docs.filter(doc => words.every(word =>
-      TEXT_FIELDS.some(field => doc[field] && String(doc[field]).toLowerCase().includes(word))));
+      fields.some(field => doc[field] && String(doc[field]).toLowerCase().includes(word))))
+      // several years are alternatives, as for the samples
+      .filter(doc => !census || !years.length
+        || years.some(year => [doc.year, doc.acceptedYear].some(value => Number(value) === year)));
 
     const keys = census || sortBy === 'taxon' ? ['taxonGenus', 'taxonSpecies'] : [sortBy];
     const dir = sortOrder === 'asc' ? 1 : -1;

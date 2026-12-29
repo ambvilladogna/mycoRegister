@@ -52,6 +52,29 @@ describe('FungiService: search', () => {
         assert.equal(result.count, 2);
         assert.doesNotMatch(JSON.stringify(db.queries), /\$exists/);
     });
+    it('finds a census synonym by its current name', async () => {
+        const { fungiService } = service([
+            census('Boletus', 'badius', { acceptedGenus: 'Imleria', acceptedSpecies: 'badia' }),
+            census('Amanita', 'muscaria')
+        ]);
+        for (const term of ['imleria', 'badia', 'Imleria badia', 'Boletus badius']) {
+            const result = await fungiService.search('census', term);
+            assert.deepEqual(result.docs.map(doc => doc.taxonSpecies), ['badius'], term);
+        }
+    });
+    it('reads years as publication years in the census, and month names as words', async () => {
+        const { fungiService } = service([
+            census('Boletus', 'badius', { year: '1818', acceptedGenus: 'Imleria', acceptedSpecies: 'badia', acceptedYear: '1971' }),
+            census('Amanita', 'muscaria', { year: '1783', acceptedYear: '1783' }),
+            census('Russula', 'mariae', { year: '1872', acceptedYear: '1872' })
+        ]);
+        const found = async term => (await fungiService.search('census', term)).docs.map(doc => doc.taxonSpecies);
+        assert.deepEqual(await found('1818'), ['badius']);
+        assert.deepEqual(await found('imleria 1971'), ['badius']);
+        assert.deepEqual((await found('1783 1872')).sort(), ['mariae', 'muscaria']);
+        assert.deepEqual(await found('amanita 1818'), []);
+        assert.deepEqual(await found('mar'), ['mariae']);
+    });
 });
 
 describe('FungiService: taxon names', () => {
