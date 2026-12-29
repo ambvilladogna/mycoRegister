@@ -86,3 +86,10 @@ describe('FungiService: taxon names', () => {
         assert.equal(db.reads, 3);
     });
 });
+
+describe('FungiService: findValues', () => {
+    it('returns distinct values containing the text, ignoring case, in natural order', async () => {
+        const { fungiService } = service(['Bosco 10', 'bosco 2', 'Prato', 'Bosco 10', ''].map(collector => sample({ collector })));
+        assert.deepEqual(await fungiService.findValues('collector', 'BOS'), ['bosco 2', 'Bosco 10']);
+    });
+});
