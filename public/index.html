@@ -132,40 +132,7 @@
                     </div>
                     <div class="modal-body">
                         <form id="fungi-sample-form">
-                            <!-- Taxonomic Information -->
-                            <div class="form-section">
-                                <h3>Informazioni tassonomiche</h3>
-                                <div class="form-row">
-                                    <div class="form-group">
-                                        <label for="taxonGenus">Genere*</label>
-                                        <input type="text" id="taxonGenus" name="taxonGenus" class="italic" required>
-                                        <button type="button" id="clear-taxonGenus"
-                                            class="clear-form-input-btn hidden">&times;</button>
-                                    </div>
-                                    <div class="form-group">
-                                        <label for="taxonSpecies">Specie*</label>
-                                        <input type="text" id="taxonSpecies" name="taxonSpecies" class="italic"
-                                            required>
-                                        <button type="button" id="clear-taxonSpecies"
-                                            class="clear-form-input-btn hidden">&times;</button>
-                                    </div>
-                                </div>
-                                <div class="form-row">
-                                    <div class="form-group">
-                                        <label for="authority">Autore/i</label>
-                                        <input type="text" id="authority" name="authority" readonly>
-                                    </div>
-                                </div>
-                                <div class="form-row hidden" id="currentNameRow">
-                                    <div class="form-group">
-                                        <label>Nome corrente</label>
-                                        <div id="currentName" name="currentName" class="fakeInput">
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Collection Information -->
+                            <!-- Raccolta: shared by the samples of one collector (see RACCOLTA_FIELDS) -->
                             <div class="form-section">
                                 <h3>Raccolta</h3>
                                 <div class="form-row">
@@ -180,11 +147,6 @@
                                             class="clear-form-input-btn hidden">&times;</button>
                                     </div>
                                 </div>
-                            </div>
-
-                            <!-- Locality Information -->
-                            <div class="form-section">
-                                <h3>Informazioni sulla Località</h3>
                                 <div class="form-row">
                                     <div class="form-group">
                                         <label for="locality">Località*</label>
@@ -200,52 +162,17 @@
                                         <button type="button" id="clear-localityElevation"
                                             class="clear-form-input-btn hidden">&times;</button>
                                     </div>
-                                    <div class="form-group" class="position-relative">
+                                    <div class="form-group">
                                         <label for="localityCoordinates">Coordinate</label>
-                                        <input type="text" id="localityCoordinates" name="localityCoordinates"
-                                            placeholder="e.g., 45.123, -122.456">
-                                        <button type="button" id="clear-localityCoordinates"
-                                            class="clear-form-input-btn hidden">&times;</button>
+                                        <div class="input-with-actions">
+                                            <input type="text" id="localityCoordinates" name="localityCoordinates" placeholder="e.g., 45.123, -122.456">
+                                            <button type="button" id="clear-localityCoordinates"
+                                                class="clear-form-input-btn hidden">&times;</button>
+                                            <button type="button" id="captureGPS" class="field-action-btn" title="Usa la mia posizione"
+                                                aria-label="Usa la mia posizione">📍</button>
+                                        </div>
                                     </div>
                                 </div>
-                                <div class="form-row">
-                                    <div class="gps-input-container">
-                                        <button type="button" id="captureGPS" class="btn secondary">📍 Usa la mia
-                                            posizione</button>
-                                        <span id="gpsStatus" class="gps-status"></span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Habitat Information -->
-                            <div class="form-section">
-                                <h3>Informazioni Habitat</h3>
-                                <div class="form-row">
-                                    <div class="form-group">
-                                        <label for="habitat">Habitat*</label>
-                                        <input type="text" id="habitat" name="habitat" required>
-                                        <button type="button" id="clear-habitat"
-                                            class="clear-form-input-btn hidden">&times;</button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Sample Information -->
-                            <div class="form-section hidden" id="sampleInfo">
-                                <h3>Informazioni campione</h3>
-                                <div class="form-row">
-                                    <div class="form-group">
-                                        <label for="exsiccataCode">Riferimento all'archivio Exsiccata</label>
-                                        <input type="text" id="exsiccataCode" name="exsiccataCode">
-                                        <button type="button" id="clear-exsiccataCode"
-                                            class="clear-form-input-btn hidden">&times;</button>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Determination Information -->
-                            <div class="form-section">
-                                <h3>Determinazione</h3>
                                 <div class="form-row">
                                     <div class="form-group">
                                         <label for="determiner">Determinatore</label>
@@ -256,9 +183,37 @@
                                 </div>
                             </div>
 
-                            <!-- Notes -->
+                            <!-- Campione -->
                             <div class="form-section">
-                                <h3>Note</h3>
+                                <h3>Campione</h3>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label for="taxonName">Nome scientifico*</label>
+                                        <input type="text" id="taxonName" name="taxonName" class="italic" required placeholder="Genere specie">
+                                        <button type="button" id="clear-taxonName"
+                                            class="clear-form-input-btn hidden">&times;</button>
+                                        <p class="derived-line">Autore: <output id="authority"></output></p>
+                                        <p class="derived-line">Nome corrente: <output id="currentName"></output></p>
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label for="habitat">Habitat*</label>
+                                        <input type="text" id="habitat" name="habitat" required>
+                                        <button type="button" id="clear-habitat"
+                                            class="clear-form-input-btn hidden">&times;</button>
+                                    </div>
+                                </div>
+                                <div class="hidden" id="sampleInfo">
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label for="exsiccataCode">Riferimento all'archivio Exsiccata</label>
+                                            <input type="text" id="exsiccataCode" name="exsiccataCode">
+                                            <button type="button" id="clear-exsiccataCode"
+                                                class="clear-form-input-btn hidden">&times;</button>
+                                        </div>
+                                    </div>
+                                </div>
                                 <div class="form-row">
                                     <div class="form-group full-width">
                                         <label for="notes">Note</label>
@@ -272,6 +227,7 @@
                             <input type="hidden" id="fungi-id">
                             <div class="button-group">
                                 <button type="submit" class="btn primary">Salva</button>
+                                <button type="button" class="btn secondary" id="save-and-add">Salva e aggiungi un altro</button>
                                 <button type="button" class="btn secondary" id="cancel-edit">Annulla</button>
                             </div>
                         </form>

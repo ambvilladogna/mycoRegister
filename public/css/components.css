@@ -444,21 +444,6 @@ textarea {
   resize: vertical;
 }
 
-.fakeInput {
-  width: 100%;
-  padding: 0.5rem;
-  border: 1px solid #ccc;
-  border-radius: 4px;
-  font-size: 1rem;
-  box-sizing: border-box;
-  line-height: normal;
-  font-family: inherit;
-  min-height: auto;
-  display: inline-block;
-  margin: 0;
-  vertical-align: baseline;
-}
-
 .error-message {
   color: #ea4335;
   font-size: 0.875rem;
@@ -510,28 +495,6 @@ textarea {
 .autocomplete-item.active {
   background-color: #f0f0f0;
 }
-
-.gps-input-container {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.gps-status {
-  font-size: 0.9em;
-  --gps-color: #666;
-  color: var(--gps-color);
-}
-
-.gps-status[data-state="success"] {
-  --gps-color: #34a853;
-}
-
-.gps-status[data-state="error"] {
-  --gps-color: #ea4335;
-}
-
-/* "acquiring" needs no rule: it uses the default */
 
 .highlight-input {
   border-color: #ea4335;
@@ -612,4 +575,46 @@ textarea {
   100% {
     transform: rotate(360deg);
   }
+}
+/* a text field with its buttons inside the border */
+.input-with-actions {
+  display: flex;
+  align-items: center;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+}
+
+.input-with-actions input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  border: none;
+}
+
+.input-with-actions .clear-form-input-btn {
+  position: static;
+}
+
+.field-action-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 1.3rem;
+  padding: 0 0.5rem;
+}
+
+.field-action-btn.acquiring {
+  animation: pulse 1s ease-in-out infinite alternate;
+}
+
+@keyframes pulse {
+  to { opacity: 0.2; }
+}
+
+/* values derived from the name, not typed */
+.derived-line {
+  margin: 0.25rem 0 0;
+}
+
+.derived-line:has(output:empty) {
+  display: none;
 }

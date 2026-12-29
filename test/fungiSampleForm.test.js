@@ -20,23 +20,24 @@ const census = {
     'Boletus|badius': { authority: 'Fr. 1818', currentName: '<i>Imleria badia</i>' }
 };
 const stored = { taxonGenus: 'Boletus', taxonSpecies: 'badius', authority: 'old 1800', collector: 'Anna' };
-let form, window;
+let form, window, saved;
 const field = id => window.document.getElementById(id);
-const currentNameShown = () => !field('currentNameRow').classList.contains('hidden');
+const currentNameShown = () => field('currentName').textContent !== '';
 const setTaxon = async (genus, species) => {
-    field('taxonGenus').value = genus;
-    field('taxonSpecies').value = species;
+    field('taxonName').value = `${genus} ${species}`;
     await form.updateTaxonInfo();
 };
 
 beforeEach(async () => {
     ({ window } = new JSDOM(html));
-    Object.assign(globalThis, { window, document: window.document, Event: window.Event });
+    Object.assign(globalThis, { window, document: window.document, Event: window.Event, CustomEvent: window.CustomEvent });
+    saved = [];
     form = new FungiSampleForm({
         fungiSampleModel: model,
         fungiService: {
             getAuthority: async (g, s) => census[`${g}|${s}`] || {},
-            getById: async () => stored
+            getById: async () => stored,
+            create: async doc => { saved.push(doc); }
         }
     });
     await form.init();
@@ -58,5 +59,16 @@ describe('sample form', () => {
         assert.ok(!currentNameShown());
         await setTaxon('Amanita', 'ignota');
         assert.equal(field('authority').value, '');
+    });
+    it('splits the name and keeps the raccolta when adding another sample', async () => {
+        form.openModal();
+        const values = { taxonName: 'Amanita rubescens var. annulosulphurea', collector: 'Anna',
+            locality: 'Clusone', habitat: 'faggio', determiner: 'Luca' };
+        for (const [id, value] of Object.entries(values)) field(id).value = value;
+        await form.handleSubmit(true);
+        assert.equal(saved[0].taxonGenus, 'Amanita');
+        assert.equal(saved[0].taxonSpecies, 'rubescens var. annulosulphurea');
+        assert.deepEqual(['taxonName', 'habitat', 'collector', 'locality', 'determiner'].map(id => field(id).value),
+            ['', '', 'Anna', 'Clusone', 'Luca']);
     });
 });

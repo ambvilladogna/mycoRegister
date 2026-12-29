@@ -7,6 +7,21 @@ import DOMPurify from 'dompurify';
 const GPS_MAX_ACCURACY_M = 100;
 const GPS_OPTIONS = { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 };
 
+// Fields shared by the samples of a raccolta: they survive "save and add another"
+const RACCOLTA_FIELDS = ['collectionDate', 'collector', 'locality', 'localityElevation',
+  'localityCoordinates', 'determiner'];
+
+// The single name field: first word the genus, the rest the species
+function splitName(value) {
+  const [genus = '', ...species] = value.trim().split(/\s+/);
+  return { taxonGenus: genus, taxonSpecies: species.join(' ') };
+}
+
+// Applied while typing, so a trailing space must survive
+function formatName(value) {
+  const clean = value.replace(/[^a-zA-Z\s.-]/g, '').replace(/\s+/g, ' ').trimStart().toLowerCase();
+  return clean.charAt(0).toUpperCase() + clean.slice(1);
+}
 
 class FungiSampleForm {
   constructor(config) {
@@ -18,6 +33,7 @@ class FungiSampleForm {
     this.authorityKey = ''; // taxon the authority field belongs to
     this.isCapturingGPS = false;
     this.gpsRequest = 0;
+    this.isSaving = false;
   }
 
   // Initialize form
@@ -35,8 +51,9 @@ class FungiSampleForm {
     this.cancelBtn = document.getElementById('cancel-edit');
     this.sampleInfo = document.getElementById('sampleInfo');
 
+    this.nameInput = document.getElementById('taxonName');
+    this.saveAndAddBtn = document.getElementById('save-and-add');
     this.captureGPSBtn = document.getElementById('captureGPS');
-    this.gpsStatusSpan = document.getElementById('gpsStatus');
 
     // Get all form input fields
     this.formFields = {};
@@ -60,45 +77,15 @@ class FungiSampleForm {
     const none = ['collectionDate', 'localityCoordinates', 'notes', 'authority'];
     for (const [field, input] of Object.entries(this.formFields)) {
       if (input.tagName === 'SELECT' || none.includes(field)) continue;
-      attachAutocomplete(input, text => {
-        if (field === 'taxonGenus') return this.fungiService.getGenus(text);
-        if (field === 'taxonSpecies') {
-          const genus = this.formFields.taxonGenus.value.trim();
-          return genus ? this.fungiService.getSpecies(genus, text.toLowerCase()) : [];
-        }
-        return this.fungiService.findValues(field, text);
-      });
+      attachAutocomplete(input, text => this.fungiService.findValues(field, text));
     }
-  }
-
-  validateBinomialNomenclature(value, type) {
-    if (!value || !value.trim()) return value;
-
-    let formatted;
-
-    if (type === 'genus') {
-      formatted = value.trim();
-      // Genus should be capitalized and contain only letters
-      formatted = formatted.charAt(0).toUpperCase() + formatted.slice(1).toLowerCase();
-      // Remove any non-letter characters except spaces/hyphens for compound names
-      formatted = formatted.replace(/[^a-zA-Z\s-]/g, '');
-    } else if (type === 'species') {
-      formatted = value;
-      // Species should be lowercase and contain only letters
-      formatted = formatted.toLowerCase();
-      // Remove any non-letter characters except spaces, hyphens and periods
-      formatted = formatted.replace(/[^a-zA-Z\s.-]/g, '');
-      // Replace multiple consecutive spaces with a single space
-      formatted = formatted.replace(/\s+/g, ' ');
-    }
-
-    return formatted;
+    attachAutocomplete(this.nameInput, text => this.fungiService.getNames(text));
   }
 
   // Authority and current name are not typed: they follow genus and species
   async updateTaxonInfo() {
-    const { taxonGenus, taxonSpecies, authority } = this.formFields;
-    const taxon = () => `${taxonGenus.value.trim()}|${taxonSpecies.value.trim()}`;
+    const { authority } = this.formFields;
+    const taxon = () => Object.values(splitName(this.nameInput.value)).join('|');
     const key = taxon();
     const [genus, species] = key.split('|');
     const found = genus && species ? await this.fungiService.getAuthority(genus, species) : {};
@@ -113,7 +100,6 @@ class FungiSampleForm {
 
   showCurrentName(html = '') {
     document.getElementById('currentName').innerHTML = DOMPurify.sanitize(html);
-    document.getElementById('currentNameRow').classList.toggle('hidden', !html);
   }
 
   // Function to show clear button when field has content
@@ -130,11 +116,6 @@ class FungiSampleForm {
     }
   }
 
-  setGPSStatus(state, text) {
-    this.gpsStatusSpan.dataset.state = state;
-    this.gpsStatusSpan.textContent = text;
-  }
-
   getCurrentPosition() {
     return new Promise((resolve, reject) => {
       navigator.geolocation.getCurrentPosition(resolve, reject, GPS_OPTIONS);
@@ -146,13 +127,13 @@ class FungiSampleForm {
     if (this.isCapturingGPS) return;
 
     if (!navigator.geolocation) {
-      this.setGPSStatus('error', 'GPS non disponibile');
+      this.showMessage('error', 'GPS non disponibile');
       return;
     }
 
     const request = ++this.gpsRequest;
     this.isCapturingGPS = true;
-    this.setGPSStatus('acquiring', 'Acquisizione...');
+    this.captureGPSBtn.classList.add('acquiring');
 
     try {
       const { coords } = await this.getCurrentPosition();
@@ -167,15 +148,16 @@ class FungiSampleForm {
       this.formFields.localityCoordinates.value =
         `${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}`;
       this.showClearButtonIfNeeded('localityCoordinates');
-      this.setGPSStatus('success', `✓ (±${accuracy}m)`);
+      this.showMessage('success', `Posizione acquisita (±${accuracy}m)`);
       this.isFormDirty = true;
 
     } catch (error) {
       if (request !== this.gpsRequest) return;
       console.error('Error capturing GPS coordinates:', error);
-      this.setGPSStatus('error', error.message || 'GPS non disponibile');
+      this.showMessage('error', error.message || 'GPS non disponibile');
     } finally {
       this.isCapturingGPS = false;
+      this.captureGPSBtn.classList.remove('acquiring');
     }
   }
 
@@ -217,6 +199,8 @@ class FungiSampleForm {
       }
     });
 
+    this.saveAndAddBtn.addEventListener('click', () => this.handleSubmit(true));
+
     // Cancel button
     this.cancelBtn.addEventListener('click', (e) => {
       e.preventDefault();
@@ -237,48 +221,29 @@ class FungiSampleForm {
       }
     });
 
-    // Track form changes with binomial nomenclature validation and authority auto-completion
-    for (const field in this.formFields) {
-      if (this.formFields[field]) {
-        // Special handling for taxonomic fields
-        if (field === 'taxonGenus' || field === 'taxonSpecies') {
-          this.formFields[field].addEventListener('input', (e) => {
-            this.isFormDirty = true;
-            this.showClearButtonIfNeeded(field);
-
-            // Real-time validation and formatting
-            const type = field === 'taxonGenus' ? 'genus' : 'species';
-            const currentValue = e.target.value;
-            const formattedValue = this.validateBinomialNomenclature(currentValue, type);
-
-            // Only update if the value actually changed (prevents cursor jumping)
-            if (currentValue !== formattedValue) {
-              const cursorPosition = e.target.selectionStart;
-              e.target.value = formattedValue;
-              // Restore cursor position
-              e.target.setSelectionRange(cursorPosition, cursorPosition);
-            }
-          });
-
-          // Check for authority auto-completion on blur
-          this.formFields[field].addEventListener('blur', (e) => {
-            const type = field === 'taxonGenus' ? 'genus' : 'species';
-            const formattedValue = this.validateBinomialNomenclature(e.target.value, type);
-            e.target.value = formattedValue;
-
-            this.updateTaxonInfo();
-          });
-          // a picked suggestion does not leave the field
-          this.formFields[field].addEventListener('change', () => this.updateTaxonInfo());
-        }
-        else {
-          // Standard input handling for other fields
-          this.formFields[field].addEventListener('input', () => {
-            this.isFormDirty = true;
-            this.showClearButtonIfNeeded(field);
-          });
-        }
+    // The name is formatted while typing; authority and current name follow it
+    this.nameInput.addEventListener('input', () => {
+      this.isFormDirty = true;
+      const { value, selectionStart } = this.nameInput;
+      const formatted = formatName(value);
+      // Only update if the value actually changed (prevents cursor jumping)
+      if (formatted !== value) {
+        this.nameInput.value = formatted;
+        this.nameInput.setSelectionRange(selectionStart, selectionStart);
       }
+      this.showClearButtonIfNeeded('taxonName');
+    });
+    // a picked suggestion does not leave the field, so both events are needed
+    for (const type of ['blur', 'change']) {
+      this.nameInput.addEventListener(type, () => this.updateTaxonInfo());
+    }
+
+    // Track form changes
+    for (const field in this.formFields) {
+      this.formFields[field].addEventListener('input', () => {
+        this.isFormDirty = true;
+        this.showClearButtonIfNeeded(field);
+      });
     }
 
     // Prevent accidental navigation away from dirty form
@@ -324,6 +289,7 @@ class FungiSampleForm {
     }
     // Pre-set form fields values
     this.toggleExsiccataCodeField();
+    this.saveAndAddBtn.classList.toggle('hidden', this.isEditing);
     // set collection date to today if empty
     if (document.getElementById('collectionDate').value === '') {
       const today = new Date().toISOString().split('T')[0];
@@ -352,7 +318,9 @@ class FungiSampleForm {
   }
 
   // Handle form submission
-  async handleSubmit() {
+  async handleSubmit(addAnother = false) {
+    if (this.isSaving) return; // a double tap must not save twice
+    this.isSaving = true;
     try {
       // Validate form data
       if (!this.validateForm()) {
@@ -373,9 +341,15 @@ class FungiSampleForm {
       // Show success message
       this.showMessage('success', `Campione ${this.isEditing ? 'aggiornato' : 'creato'}.`);
 
-      // Reset form and close modal
-      this.resetForm();
-      this.closeModal();
+      if (addAnother) {
+        this.resetForm(RACCOLTA_FIELDS);
+        this.toggleExsiccataCodeField();
+        this.modal.querySelector('.large-form-modal-content')?.scrollTo?.(0, 0);
+        this.nameInput.focus();
+      } else {
+        this.resetForm();
+        this.closeModal();
+      }
 
       // Trigger event to refresh fungi sample list
       window.dispatchEvent(new CustomEvent('fungi-sample-saved'));
@@ -383,6 +357,8 @@ class FungiSampleForm {
     } catch (err) {
       console.error('Error saving fungi sample', err);
       this.showMessage('error', `Errore ${this.isEditing ? 'aggiornando' : 'creando'} il campione`);
+    } finally {
+      this.isSaving = false;
     }
   }
 
@@ -396,6 +372,8 @@ class FungiSampleForm {
         fungiSample[field] = this.formFields[field].value.trim();
       }
     }
+
+    Object.assign(fungiSample, splitName(this.nameInput.value));
 
     // Add sampleType
     const sampleType = document.getElementById('data-type') ? document.getElementById('data-type').value : '';
@@ -425,6 +403,12 @@ class FungiSampleForm {
         isValid = false;
       }
     });
+
+    const { taxonGenus, taxonSpecies } = splitName(this.nameInput.value);
+    if (!taxonGenus || !taxonSpecies) {
+      this.showInputError(this.nameInput, 'Indica genere e specie');
+      isValid = false;
+    }
 
     return isValid;
   }
@@ -513,6 +497,8 @@ class FungiSampleForm {
         }
       }
 
+      this.nameInput.value = `${fungiSample.taxonGenus || ''} ${fungiSample.taxonSpecies || ''}`.trim();
+      this.showClearButtonIfNeeded('taxonName');
       this.fungiIdInput.value = fungiSampleId;
 
       // Open modal
@@ -529,12 +515,13 @@ class FungiSampleForm {
   }
 
   // Reset form
-  resetForm() {
-    // Clear form
+  resetForm(keep = []) {
+    // Clear form, except for the fields to keep
+    const kept = keep.map(field => [this.formFields[field], this.formFields[field].value]);
     this.form.reset();
+    for (const [input, value] of kept) input.value = value;
 
     this.gpsRequest++; // drop a position still being acquired
-    this.gpsStatusSpan.textContent = '';
     this.authorityKey = '';
     this.showCurrentName();
 
@@ -546,6 +533,9 @@ class FungiSampleForm {
 
     // Reset exsiccata code visibility
     this.sampleInfo.classList.add('hidden');
+
+    this.nameInput.classList.toggle('highlight-input', false);
+    this.showClearButtonIfNeeded('taxonName');
 
     // Clear any error styling
     for (const field in this.formFields) {

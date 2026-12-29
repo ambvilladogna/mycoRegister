@@ -191,6 +191,19 @@ class FungiService {
     return found.length ? found : matching(used);
   }
 
+  // Full names matching what has been typed: the first word starts the genus, the rest the species
+  async getNames(text, limit = 50) {
+    const [genus, ...rest] = text.trim().split(/\s+/);
+    if (!genus) return [];
+    const species = rest.join(' ').toLowerCase();
+    const names = [];
+    for (const match of await this.getGenus(genus)) {
+      names.push(...(await this.getSpecies(match, species)).map(found => `${match} ${found}`));
+      if (names.length >= limit) break;
+    }
+    return names.slice(0, limit);
+  }
+
   // The census document of a taxon (undefined if it is not in the census)
   async getCensusTaxon(genus, species) {
     const { census } = await this._index();
