@@ -133,9 +133,53 @@
                     </div>
                     <div class="modal-body">
                         <form id="fungi-sample-form" novalidate>
+                            <!-- Campione -->
+                            <div class="form-section">
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label for="taxonName">Nome scientifico*</label>
+                                        <div class="input-with-actions">
+                                            <input type="text" id="taxonName" name="taxonName" class="italic" required placeholder="Genere specie">
+                                            <button type="button" aria-label="Cancella Nome scientifico" id="clear-taxonName"
+                                                class="clear-form-input-btn hidden">&times;</button>
+                                        </div>
+                                        <p class="derived-line">Autore: <output id="authority"></output></p>
+                                        <p class="derived-line">Nome corrente: <output id="currentName"></output></p>
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label for="habitat">Habitat*</label>
+                                        <div class="input-with-actions">
+                                            <input type="text" id="habitat" name="habitat" required>
+                                            <button type="button" aria-label="Cancella Habitat" id="clear-habitat"
+                                                class="clear-form-input-btn hidden">&times;</button>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="hidden" id="sampleInfo">
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label for="exsiccataCode">Riferimento all'archivio Exsiccata</label>
+                                            <div class="input-with-actions">
+                                                <input type="text" id="exsiccataCode" name="exsiccataCode">
+                                                <button type="button" aria-label="Cancella Riferimento all'archivio Exsiccata" id="clear-exsiccataCode"
+                                                    class="clear-form-input-btn hidden">&times;</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Previously saved raccolte: a tap fills the fields below -->
+                            <div class="form-group raccolta-picker hidden" id="raccoltaPicker">
+                                <input type="search" id="raccoltaFilter" aria-label="Cerca una raccolta"
+                                    placeholder="Raccolte: cerca per località o raccoglitore">
+                                <div id="raccoltaList" class="raccolta-list" role="group" aria-label="Raccolte recenti"></div>
+                            </div>
+
                             <!-- Raccolta: shared by the samples of one collector (see RACCOLTA_FIELDS) -->
                             <div class="form-section">
-                                <h3>Raccolta</h3>
                                 <div class="form-row">
                                     <div class="form-group">
                                         <label for="collectionDate">Data*</label>
@@ -192,51 +236,13 @@
                                 </div>
                             </div>
 
-                            <!-- Campione -->
-                            <div class="form-section">
-                                <h3>Campione</h3>
-                                <div class="form-row">
-                                    <div class="form-group">
-                                        <label for="taxonName">Nome scientifico*</label>
-                                        <div class="input-with-actions">
-                                            <input type="text" id="taxonName" name="taxonName" class="italic" required placeholder="Genere specie">
-                                            <button type="button" aria-label="Cancella Nome scientifico" id="clear-taxonName"
-                                                class="clear-form-input-btn hidden">&times;</button>
-                                        </div>
-                                        <p class="derived-line">Autore: <output id="authority"></output></p>
-                                        <p class="derived-line">Nome corrente: <output id="currentName"></output></p>
-                                    </div>
-                                </div>
-                                <div class="form-row">
-                                    <div class="form-group">
-                                        <label for="habitat">Habitat*</label>
-                                        <div class="input-with-actions">
-                                            <input type="text" id="habitat" name="habitat" required>
-                                            <button type="button" aria-label="Cancella Habitat" id="clear-habitat"
-                                                class="clear-form-input-btn hidden">&times;</button>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="hidden" id="sampleInfo">
-                                    <div class="form-row">
-                                        <div class="form-group">
-                                            <label for="exsiccataCode">Riferimento all'archivio Exsiccata</label>
-                                            <div class="input-with-actions">
-                                                <input type="text" id="exsiccataCode" name="exsiccataCode">
-                                                <button type="button" aria-label="Cancella Riferimento all'archivio Exsiccata" id="clear-exsiccataCode"
-                                                    class="clear-form-input-btn hidden">&times;</button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="form-row">
-                                    <div class="form-group full-width">
-                                        <label for="notes">Note</label>
-                                        <div class="input-with-actions">
-                                            <textarea id="notes" name="notes" rows="4"></textarea>
-                                            <button type="button" aria-label="Cancella Note" id="clear-notes"
-                                                class="clear-form-text-btn hidden">&times;</button>
-                                        </div>
+                            <div class="form-row">
+                                <div class="form-group full-width">
+                                    <label for="notes">Note</label>
+                                    <div class="input-with-actions">
+                                        <textarea id="notes" name="notes" rows="4"></textarea>
+                                        <button type="button" aria-label="Cancella Note" id="clear-notes"
+                                            class="clear-form-text-btn hidden">&times;</button>
                                     </div>
                                 </div>
                             </div>

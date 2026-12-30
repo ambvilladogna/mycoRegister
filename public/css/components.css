@@ -643,3 +643,33 @@ textarea {
   left: 0;
   width: 100%;
 }
+
+/* saved raccolte, as a strip of cards to swipe through */
+.raccolta-list {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  padding: 0.5rem 0;
+}
+
+.raccolta-card {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 75%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  scroll-snap-align: start;
+}
+
+.raccolta-card[aria-pressed="true"] {
+  border-color: #4285f4;
+  box-shadow: inset 0 0 0 2px #4285f4;
+}

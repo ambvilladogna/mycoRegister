@@ -37,6 +37,8 @@ beforeEach(async () => {
         fungiService: {
             getAuthority: async (g, s) => census[`${g}|${s}`] || {},
             getById: async () => stored,
+            getRaccolte: async () => [{ collectionDate: '2026-09-20', collector: 'Anna',
+                locality: 'Clusone', determiner: 'Luca', count: 3 }],
             create: async doc => { saved.push(doc); }
         }
     });
@@ -75,8 +77,8 @@ describe('sample form', () => {
         form.openModal();
         await form.handleSubmit(true);
         assert.equal(saved.length, 0);
-        assert.equal(window.document.querySelector('.error-message').textContent, 'Campo obbligatorio');
-        assert.equal(window.document.activeElement, field('collector'));
+        assert.equal(window.document.querySelector('.error-message').textContent, 'Indica genere e specie');
+        assert.equal(window.document.activeElement, field('taxonName'));
     });
     it('moves to the next field on Enter instead of saving', () => {
         form.openModal();
@@ -96,5 +98,15 @@ describe('sample form', () => {
         form.resetForm();
         form.openModal();
         assert.equal(errors(), 0);
+    });
+    it('fills the raccolta fields from a saved one and leaves the sample alone', async () => {
+        form.openModal();
+        await form.loadRaccolte();
+        field('taxonName').value = 'Amanita muscaria';
+        const card = window.document.querySelector('.raccolta-card');
+        card.click();
+        assert.deepEqual(['collectionDate', 'collector', 'locality', 'determiner', 'taxonName'].map(id => field(id).value),
+            ['2026-09-20', 'Anna', 'Clusone', 'Luca', 'Amanita muscaria']);
+        assert.equal(card.getAttribute('aria-pressed'), 'true');
     });
 });

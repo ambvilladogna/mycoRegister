@@ -23,6 +23,8 @@ function formatName(value) {
   return clean.charAt(0).toUpperCase() + clean.slice(1);
 }
 
+const MAX_RACCOLTE = 20; // cards shown, the filter reaches the older ones
+
 class FungiSampleForm {
   constructor(config) {
     this.fungiSampleModel = config.fungiSampleModel;
@@ -34,6 +36,7 @@ class FungiSampleForm {
     this.isCapturingGPS = false;
     this.gpsRequest = 0;
     this.isSaving = false;
+    this.raccolte = [];
   }
 
   // Initialize form
@@ -52,6 +55,9 @@ class FungiSampleForm {
     this.sampleInfo = document.getElementById('sampleInfo');
 
     this.nameInput = document.getElementById('taxonName');
+    this.raccoltaPicker = document.getElementById('raccoltaPicker');
+    this.raccoltaFilter = document.getElementById('raccoltaFilter');
+    this.raccoltaList = document.getElementById('raccoltaList');
     this.saveAndAddBtn = document.getElementById('save-and-add');
     this.captureGPSBtn = document.getElementById('captureGPS');
 
@@ -215,6 +221,10 @@ class FungiSampleForm {
       });
     }
 
+    this.raccoltaFilter.addEventListener('input', () => this.showRaccolte());
+    // the highlighted card follows what is in the fields
+    this.form.addEventListener('input', () => this.markRaccolta());
+
     // Cancel button
     this.cancelBtn.addEventListener('click', (e) => {
       e.preventDefault();
@@ -277,6 +287,59 @@ class FungiSampleForm {
     else current.blur();
   }
 
+  async loadRaccolte() {
+    try {
+      this.raccolte = this.isEditing ? [] : await this.fungiService.getRaccolte();
+    } catch (err) {
+      console.error('Error loading raccolte', err);
+      this.raccolte = []; // the form works without them
+    }
+    this.raccoltaPicker.classList.toggle('hidden', !this.raccolte.length);
+    this.showRaccolte();
+  }
+
+  showRaccolte() {
+    const wanted = this.raccoltaFilter.value.trim().toLowerCase();
+    const found = this.raccolte
+      .filter(r => `${r.locality} ${r.collector}`.toLowerCase().includes(wanted))
+      .slice(0, MAX_RACCOLTE);
+    this.raccoltaList.replaceChildren(...found.map(raccolta => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'raccolta-card';
+      const place = document.createElement('strong');
+      place.textContent = raccolta.locality;
+      const who = document.createElement('span');
+      who.textContent = `${raccolta.collector} · ${String(raccolta.collectionDate).split('-').reverse().join('/')}`;
+      const count = document.createElement('small');
+      count.textContent = raccolta.count === 1 ? '1 campione' : `${raccolta.count} campioni`;
+      card.append(place, who, count);
+      card.raccolta = raccolta;
+      card.addEventListener('click', () => this.pickRaccolta(raccolta));
+      return card;
+    }));
+    this.markRaccolta();
+  }
+
+  markRaccolta() {
+    const same = (r, field) => String(r[field] ?? '').trim().toLowerCase()
+      === this.formFields[field].value.trim().toLowerCase();
+    for (const card of this.raccoltaList.children) {
+      const picked = ['collectionDate', 'collector', 'locality'].every(field => same(card.raccolta, field));
+      card.setAttribute('aria-pressed', String(picked));
+    }
+  }
+
+  pickRaccolta(raccolta) {
+    for (const field of RACCOLTA_FIELDS) {
+      this.formFields[field].value = raccolta[field] || '';
+      this.showClearButtonIfNeeded(field);
+      if (raccolta[field]) this.clearErrors(this.formFields[field].closest('.form-group'));
+    }
+    this.isFormDirty = true;
+    this.markRaccolta();
+  }
+
   // Toggle exsiccata code field visibility
   toggleExsiccataCodeField() {
     const selectedType = document.getElementById('data-type').value;
@@ -312,6 +375,8 @@ class FungiSampleForm {
     // Pre-set form fields values
     this.toggleExsiccataCodeField();
     this.saveAndAddBtn.classList.toggle('hidden', this.isEditing);
+    this.raccoltaFilter.value = '';
+    this.loadRaccolte();
     // set collection date to today if empty
     if (document.getElementById('collectionDate').value === '') {
       const today = new Date().toISOString().split('T')[0];
@@ -368,6 +433,7 @@ class FungiSampleForm {
         this.toggleExsiccataCodeField();
         this.modal.querySelector('.large-form-modal-content')?.scrollTo?.(0, 0);
         this.nameInput.focus();
+        await this.loadRaccolte(); // the counts have changed
       } else {
         this.resetForm();
         this.closeModal();

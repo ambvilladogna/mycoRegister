@@ -69,6 +69,16 @@ describe('FungiService: search', () => {
         assert.deepEqual(await fungiService.getNames('Musc'), ['Muscinupta laevis', 'Amanita muscaria']);
         assert.deepEqual(await fungiService.getNames('ama mus'), ['Amanita muscaria']);
     });
+    it('groups the samples into raccolte, newest first, with the latest values', async () => {
+        const sample = (collectionDate, collector, createdAt, localityElevation) => ({ _id: createdAt,
+            type: 'fungiSample', collectionDate, collector, locality: 'Clusone', createdAt, localityElevation });
+        const { fungiService } = service([
+            sample('2026-09-01', 'Anna', '2', '900'), sample('2026-09-01', 'anna ', '1', '800'),
+            sample('2026-10-01', 'Luca', '3', '700')
+        ]);
+        assert.deepEqual((await fungiService.getRaccolte()).map(r => [r.collector, r.count, r.localityElevation]),
+            [['Luca', 1, '700'], ['Anna', 2, '900']]);
+    });
     it('reads years as publication years in the census, and month names as words', async () => {
         const { fungiService } = service([
             census('Boletus', 'badius', { year: '1818', acceptedGenus: 'Imleria', acceptedSpecies: 'badia', acceptedYear: '1971' }),

@@ -2,6 +2,10 @@
 
 import { formatTaxonName } from '../utils/taxonName.js';
 
+// what makes two samples part of the same raccolta
+const raccoltaKey = sample => ['collectionDate', 'collector', 'locality']
+  .map(field => String(sample[field] ?? '').trim().toLowerCase()).join('|');
+
 const NO_LIMIT = 4294967295; // PouchDB 9 default is 25; limit is a uint32
 const TEXT_FIELDS = ['taxonGenus', 'taxonSpecies', 'authority', 'collector', 'locality', 'localityElevation',
   'localityCoordinates', 'habitat', 'notes', 'determiner', 'exsiccataCode'];
@@ -161,6 +165,20 @@ class FungiService {
     return { census, used, samples };
   }
 
+  // The raccolte already saved: one for each date, collector and locality, newest
+  // collection date first. Each holds the values of its latest saved sample.
+  async getRaccolte() {
+    const { samples } = await this._index();
+    const raccolte = new Map();
+    const oldestFirst = [...samples].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+    for (const sample of oldestFirst) {
+      const key = raccoltaKey(sample);
+      raccolte.set(key, { ...sample, count: (raccolte.get(key)?.count || 0) + 1 });
+    }
+    return [...raccolte.values()]
+      .sort((a, b) => String(b.collectionDate).localeCompare(String(a.collectionDate)));
+  }
+
   // Distinct non-empty values of a field across the samples
   async getAllUniqueValues(key) {
     const { samples } = await this._index();
@@ -220,4 +238,4 @@ class FungiService {
   }
 }
 
-export { FungiService, isCurrentName };
+export { raccoltaKey, FungiService, isCurrentName };
