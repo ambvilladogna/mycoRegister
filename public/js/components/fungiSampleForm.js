@@ -308,9 +308,10 @@ class FungiSampleForm {
       card.type = 'button';
       card.className = 'raccolta-card';
       const place = document.createElement('strong');
-      place.textContent = raccolta.locality;
+      const [year, month, day] = String(raccolta.collectionDate).split('-');
+      place.textContent = `${day}/${month}/${year?.slice(2)} · ${raccolta.locality}`;
       const who = document.createElement('span');
-      who.textContent = `${raccolta.collector} · ${String(raccolta.collectionDate).split('-').reverse().join('/')}`;
+      who.textContent = raccolta.collector;
       const count = document.createElement('small');
       count.textContent = raccolta.count === 1 ? '1 campione' : `${raccolta.count} campioni`;
       card.append(place, who, count);
