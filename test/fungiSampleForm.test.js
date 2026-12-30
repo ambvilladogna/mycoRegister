@@ -11,7 +11,8 @@ let FungiSampleForm, model;
 before(async () => {
     // DOMPurify is a bundled dependency: stand it in
     ({ FungiSampleForm } = await loadClientModule('components/fungiSampleForm.js',
-        source => source.replace("import DOMPurify from 'dompurify';", 'const DOMPurify = { sanitize: h => h };')));
+        source => source.replace("import { pickCoordinates } from './coordinatesPicker.js';",
+            'const pickCoordinates = async initial => window.pick(initial);').replace("import DOMPurify from 'dompurify';", 'const DOMPurify = { sanitize: h => h };')));
     ({ fungiSampleModel: model } = await loadClientModule('models/fungiSample.js'));
 });
 
@@ -108,5 +109,15 @@ describe('sample form', () => {
         assert.deepEqual(['collectionDate', 'collector', 'locality', 'determiner', 'taxonName'].map(id => field(id).value),
             ['2026-09-20', 'Anna', 'Clusone', 'Luca', 'Amanita muscaria']);
         assert.equal(card.getAttribute('aria-pressed'), 'true');
+    });
+    it('takes the coordinates from the map, starting from the ones in the field', async () => {
+        form.openModal();
+        field('localityCoordinates').value = '45.9, 9.9';
+        let start;
+        window.pick = initial => { start = initial; return { lat: 45.912345678, lng: 9.98 }; };
+        Object.defineProperty(globalThis.navigator, 'onLine', { value: true, configurable: true });
+        await form.chooseOnMap();
+        assert.deepEqual(start, [45.9, 9.9]);
+        assert.equal(field('localityCoordinates').value, '45.912346, 9.980000');
     });
 });

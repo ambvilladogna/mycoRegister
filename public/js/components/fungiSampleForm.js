@@ -4,6 +4,8 @@
 
 import { attachAutocomplete } from './autocomplete.js';
 import DOMPurify from 'dompurify';
+import { pickCoordinates } from './coordinatesPicker.js';
+
 const GPS_MAX_ACCURACY_M = 100;
 const GPS_OPTIONS = { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 };
 
@@ -59,6 +61,7 @@ class FungiSampleForm {
     this.raccoltaFilter = document.getElementById('raccoltaFilter');
     this.raccoltaList = document.getElementById('raccoltaList');
     this.saveAndAddBtn = document.getElementById('save-and-add');
+    this.pickOnMapBtn = document.getElementById('pickOnMap');
     this.captureGPSBtn = document.getElementById('captureGPS');
 
     // Get all form input fields
@@ -128,6 +131,26 @@ class FungiSampleForm {
     });
   }
 
+  setCoordinates(latitude, longitude) {
+    this.formFields.localityCoordinates.value = `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
+    this.showClearButtonIfNeeded('localityCoordinates');
+    this.isFormDirty = true;
+  }
+
+  // The map starts from the coordinates already in the field, if they can be read
+  async chooseOnMap() {
+    if (!navigator.onLine) {
+      this.showMessage('error', 'La mappa richiede una connessione');
+      return;
+    }
+    const match = this.formFields.localityCoordinates.value
+      .match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+    const point = await pickCoordinates(match && [Number(match[1]), Number(match[2])]);
+    if (!point) return;
+    this.gpsRequest++; // a position still being acquired must not overwrite the choice
+    this.setCoordinates(point.lat, point.lng);
+  }
+
   // Fill the coordinates field; on failure its content is left as it is
   async captureGPSCoordinates() {
     if (this.isCapturingGPS) return;
@@ -151,11 +174,8 @@ class FungiSampleForm {
         throw new Error(`Precisione GPS insufficiente (${accuracy}m)`);
       }
 
-      this.formFields.localityCoordinates.value =
-        `${coords.latitude.toFixed(6)}, ${coords.longitude.toFixed(6)}`;
-      this.showClearButtonIfNeeded('localityCoordinates');
+      this.setCoordinates(coords.latitude, coords.longitude);
       this.showMessage('success', `Posizione acquisita (±${accuracy}m)`);
-      this.isFormDirty = true;
 
     } catch (error) {
       if (request !== this.gpsRequest) return;
@@ -170,6 +190,7 @@ class FungiSampleForm {
   // Set up event listeners
   setupEventListeners() {
     this.captureGPSBtn.addEventListener('click', () => this.captureGPSCoordinates());
+    this.pickOnMapBtn.addEventListener('click', () => this.chooseOnMap());
 
     // Form submission
     this.form.addEventListener('submit', (e) => {

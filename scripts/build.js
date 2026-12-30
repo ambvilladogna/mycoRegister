@@ -80,7 +80,7 @@ async function buildClient() {
     minify: MINIFY,
     define: {
       __APP_VERSION__: JSON.stringify(VERSION), // footer.js
-      __THUNDERFOREST_API_KEY__: JSON.stringify(THUNDERFOREST_API_KEY), // listSpeciesModal.js
+      __THUNDERFOREST_API_KEY__: JSON.stringify(THUNDERFOREST_API_KEY), // utils/mapTiles.js
       global: 'globalThis', // PouchDB's deps reference Node's `global`
     },
     // plugins: [rootRelativeImports],

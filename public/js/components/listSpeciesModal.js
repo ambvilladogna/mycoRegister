@@ -1,12 +1,11 @@
 // List Species Modal component
 import { attachAutocomplete } from './autocomplete.js';
 import L from 'leaflet';
+import { addTiles, MAP_CENTER } from '../utils/mapTiles.js';
 import ModalUtils from '../utils/modal.js';
 import { buildSelector, withinRadius, uniqueSpecies, withCensusDetails, renderReport } from '../utils/speciesReport.js';
 
 const cssUrl = new URL('/css/species-report.css', window.location.origin).href;
-
-const THUNDERFOREST_API_KEY = __THUNDERFOREST_API_KEY__;
 
 const listSpeciesModal = {
   addLocalityField: function (container, index) {
@@ -117,7 +116,7 @@ const listSpeciesModal = {
       if (map) return; // Already initialized
 
       map = L.map(modalBody.querySelector('#map'), {
-        center: [45.896178, 9.982462],
+        center: MAP_CENTER,
         zoom: 12.50,
         zoomControl: false
       });
@@ -126,9 +125,7 @@ const listSpeciesModal = {
         position: 'bottomright'
       }).addTo(map);
 
-      L.tileLayer('https://tile.thunderforest.com/landscape/{z}/{x}/{y}.png?apikey=' + THUNDERFOREST_API_KEY, {
-        attribution: 'Maps &copy; <a href="https://www.thunderforest.com">Thunderforest</a>, Data &copy; <a href="http://osm.org/copyright">OpenStreetMap</a> contributors'
-      }).addTo(map);
+      addTiles(map);
 
       // Add click handler to select center point
       map.on('click', function (e) {
