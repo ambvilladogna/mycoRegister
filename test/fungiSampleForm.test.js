@@ -71,4 +71,18 @@ describe('sample form', () => {
         assert.deepEqual(['taxonName', 'habitat', 'collector', 'locality', 'determiner'].map(id => field(id).value),
             ['', '', 'Anna', 'Clusone', 'Luca']);
     });
+    it('shows errors in Italian and goes to the first one', async () => {
+        form.openModal();
+        await form.handleSubmit(true);
+        assert.equal(saved.length, 0);
+        assert.equal(window.document.querySelector('.error-message').textContent, 'Campo obbligatorio');
+        assert.equal(window.document.activeElement, field('collector'));
+    });
+    it('moves to the next field on Enter instead of saving', () => {
+        form.openModal();
+        const enter = new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        field('collector').dispatchEvent(enter);
+        assert.ok(enter.defaultPrevented);
+        assert.equal(window.document.activeElement, field('locality'));
+    });
 });

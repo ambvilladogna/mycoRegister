@@ -201,6 +201,13 @@ class FungiSampleForm {
 
     this.saveAndAddBtn.addEventListener('click', () => this.handleSubmit(true));
 
+    // Enter (the confirm key of phone keyboards) moves to the next field, never saves
+    this.form.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.defaultPrevented || e.target.tagName !== 'INPUT') return;
+      e.preventDefault();
+      this.focusNextField(e.target);
+    });
+
     // Cancel button
     this.cancelBtn.addEventListener('click', (e) => {
       e.preventDefault();
@@ -255,6 +262,14 @@ class FungiSampleForm {
     });
   }
 
+  focusNextField(current) {
+    const fields = [...this.form.querySelectorAll('input:not([type="hidden"]), textarea')]
+      .filter(field => !this.form.contains(field.closest('.hidden'))); // skip hidden rows
+    const next = fields[fields.indexOf(current) + 1];
+    if (next) next.focus();
+    else current.blur();
+  }
+
   // Toggle exsiccata code field visibility
   toggleExsiccataCodeField() {
     const selectedType = document.getElementById('data-type').value;
@@ -268,7 +283,7 @@ class FungiSampleForm {
   // Attempt to close form, checking for unsaved changes
   attemptToCloseForm() {
     if (this.isFormDirty) {
-      const confirmClose = confirm('Ci sono modifiche non salvate. Sei sicuro di voler chiuder questa scheda?');
+      const confirmClose = confirm('Ci sono modifiche non salvate. Sei sicuro di voler chiudere questa scheda?');
       if (!confirmClose) {
         return;
       }
@@ -392,6 +407,7 @@ class FungiSampleForm {
     // Clear previous error messages
     const errorElements = this.form.querySelectorAll('.error-message');
     errorElements.forEach(el => el.remove());
+    this.form.querySelectorAll('.highlight-input').forEach(el => el.classList.remove('highlight-input'));
 
     let isValid = true;
 
@@ -399,7 +415,7 @@ class FungiSampleForm {
     this.fungiSampleModel.requiredFields.forEach(field => {
       const inputElement = this.formFields[field];
       if (inputElement && !inputElement.value.trim()) {
-        this.showInputError(inputElement, `${this.formatFieldName(field)} è obbligatorio`);
+        this.showInputError(inputElement, 'Campo obbligatorio');
         isValid = false;
       }
     });
@@ -410,15 +426,14 @@ class FungiSampleForm {
       isValid = false;
     }
 
-    return isValid;
-  }
+    if (!isValid) {
+      // the Salva buttons are at the bottom: bring the first problem into view
+      const first = this.form.querySelector('.highlight-input');
+      first?.focus({ preventScroll: true });
+      first?.scrollIntoView?.({ block: 'center' });
+    }
 
-  // Format field name for display
-  formatFieldName(field) {
-    // Convert camelCase to Title Case
-    return field
-      .replace(/([A-Z])/g, ' $1')
-      .replace(/^./, str => str.toUpperCase());
+    return isValid;
   }
 
   // Show input error
