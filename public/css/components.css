@@ -645,12 +645,17 @@ textarea {
 }
 
 /* saved raccolte, as a strip of cards to swipe through */
+.raccolta-filter {
+  width: 100%;
+}
+
 .raccolta-list {
   display: flex;
   gap: 0.5rem;
   overflow-x: auto;
   scroll-snap-type: x proximity;
   padding: 0.5rem 0;
+  width: 100%;
 }
 
 .raccolta-card {

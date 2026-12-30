@@ -60,7 +60,8 @@
                     <div class="auth-form-group">
                         <label for="auth-login-password">Password</label>
                         <div class="auth-password-field">
-                            <input type="password" id="auth-login-password" name="authPassword" required autocomplete="current-password">
+                            <input type="password" id="auth-login-password" name="authPassword" required
+                                autocomplete="current-password">
                             <button type="button" id="toggle-login-password" class="auth-password-toggle">
                                 Mostra
                             </button>
@@ -139,8 +140,10 @@
                                     <div class="form-group">
                                         <label for="taxonName">Nome scientifico*</label>
                                         <div class="input-with-actions">
-                                            <input type="text" id="taxonName" name="taxonName" class="italic" required placeholder="Genere specie">
-                                            <button type="button" aria-label="Cancella Nome scientifico" id="clear-taxonName"
+                                            <input type="text" id="taxonName" name="taxonName" class="italic" required
+                                                placeholder="Genere specie">
+                                            <button type="button" aria-label="Cancella Nome scientifico"
+                                                id="clear-taxonName"
                                                 class="clear-form-input-btn hidden">&times;</button>
                                         </div>
                                         <p class="derived-line">Autore: <output id="authority"></output></p>
@@ -163,7 +166,9 @@
                                             <label for="exsiccataCode">Riferimento all'archivio Exsiccata</label>
                                             <div class="input-with-actions">
                                                 <input type="text" id="exsiccataCode" name="exsiccataCode">
-                                                <button type="button" aria-label="Cancella Riferimento all'archivio Exsiccata" id="clear-exsiccataCode"
+                                                <button type="button"
+                                                    aria-label="Cancella Riferimento all'archivio Exsiccata"
+                                                    id="clear-exsiccataCode"
                                                     class="clear-form-input-btn hidden">&times;</button>
                                             </div>
                                         </div>
@@ -172,10 +177,12 @@
                             </div>
 
                             <!-- Previously saved raccolte: a tap fills the fields below -->
+                            <label for="taxonName">Compila i dati di raccolta o seleziona una raccolta esistente</label>
                             <div class="form-group raccolta-picker hidden" id="raccoltaPicker">
-                                <input type="search" id="raccoltaFilter" aria-label="Cerca una raccolta"
-                                    placeholder="Raccolte: cerca per località o raccoglitore">
-                                <div id="raccoltaList" class="raccolta-list" role="group" aria-label="Raccolte recenti"></div>
+                                <input type="search" class="raccolta-filter" id="raccoltaFilter" aria-label="Cerca una raccolta"
+                                    placeholder="Cerca per località o raccoglitore">
+                                <div id="raccoltaList" class="raccolta-list" role="group" aria-label="Raccolte recenti">
+                                </div>
                             </div>
 
                             <!-- Raccolta: shared by the samples of one collector (see RACCOLTA_FIELDS) -->
@@ -189,7 +196,8 @@
                                         <label for="collector">Raccoglitore*</label>
                                         <div class="input-with-actions">
                                             <input type="text" id="collector" name="collector" required>
-                                            <button type="button" aria-label="Cancella Raccoglitore" id="clear-collector"
+                                            <button type="button" aria-label="Cancella Raccoglitore"
+                                                id="clear-collector"
                                                 class="clear-form-input-btn hidden">&times;</button>
                                         </div>
                                     </div>
@@ -208,18 +216,23 @@
                                     <div class="form-group">
                                         <label for="localityElevation">Quota (m s.l.m.)</label>
                                         <div class="input-with-actions">
-                                            <input type="text" id="localityElevation" name="localityElevation" inputmode="numeric">
-                                            <button type="button" aria-label="Cancella Quota (m s.l.m.)" id="clear-localityElevation"
+                                            <input type="text" id="localityElevation" name="localityElevation"
+                                                inputmode="numeric">
+                                            <button type="button" aria-label="Cancella Quota (m s.l.m.)"
+                                                id="clear-localityElevation"
                                                 class="clear-form-input-btn hidden">&times;</button>
                                         </div>
                                     </div>
                                     <div class="form-group">
                                         <label for="localityCoordinates">Coordinate</label>
                                         <div class="input-with-actions">
-                                            <input type="text" id="localityCoordinates" name="localityCoordinates" placeholder="es. 45.912345, 9.912345">
-                                            <button type="button" id="clear-localityCoordinates" aria-label="Cancella Coordinate"
+                                            <input type="text" id="localityCoordinates" name="localityCoordinates"
+                                                placeholder="es. 45.912345, 9.912345">
+                                            <button type="button" id="clear-localityCoordinates"
+                                                aria-label="Cancella Coordinate"
                                                 class="clear-form-input-btn hidden">&times;</button>
-                                            <button type="button" id="captureGPS" class="field-action-btn" title="Usa la mia posizione"
+                                            <button type="button" id="captureGPS" class="field-action-btn"
+                                                title="Usa la mia posizione"
                                                 aria-label="Usa la mia posizione">📍</button>
                                         </div>
                                     </div>
@@ -229,7 +242,8 @@
                                         <label for="determiner">Determinatore</label>
                                         <div class="input-with-actions">
                                             <input type="text" id="determiner" name="determiner">
-                                            <button type="button" aria-label="Cancella Determinatore" id="clear-determiner"
+                                            <button type="button" aria-label="Cancella Determinatore"
+                                                id="clear-determiner"
                                                 class="clear-form-input-btn hidden">&times;</button>
                                         </div>
                                     </div>
@@ -250,7 +264,8 @@
                             <input type="hidden" id="fungi-id">
                             <div class="button-group">
                                 <button type="submit" class="btn primary">Salva</button>
-                                <button type="button" class="btn secondary" id="save-and-add">Salva e aggiungi un altro</button>
+                                <button type="button" class="btn secondary" id="save-and-add">Salva e aggiungi un
+                                    altro</button>
                                 <button type="button" class="btn secondary" id="cancel-edit">Annulla</button>
                             </div>
                         </form>
@@ -375,13 +390,16 @@
             <div class="footer-content">
                 <div class="copyright">
                     <p class="full-copyright-text">
-                        mycoRegister <span class="app-version"></span> - Made by <a href="https://github.com/ambvilladogna/mycoRegister">A.M.B. Villa d'Ogna</a> with <a href="https://claude.ai">claude.ai</a>
+                        mycoRegister <span class="app-version"></span> - Made by <a
+                            href="https://github.com/ambvilladogna/mycoRegister">A.M.B. Villa d'Ogna</a> with <a
+                            href="https://claude.ai">claude.ai</a>
                     </p>
                     <div class="copyright-mobile">
                         i
                         <div class="tooltip">
                             <p>mycoRegister <span class="app-version"></span></p>
-                            <p>Made by <a href="https://github.com/ambvilladogna/mycoRegister">A.M.B. Villa d'Ogna</a> with <a href="https://claude.ai">claude.ai</a></p>
+                            <p>Made by <a href="https://github.com/ambvilladogna/mycoRegister">A.M.B. Villa d'Ogna</a>
+                                with <a href="https://claude.ai">claude.ai</a></p>
                         </div>
                     </div>
                 </div>
