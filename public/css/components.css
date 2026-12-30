@@ -358,6 +358,9 @@
 }
 
 .close-modal {
+  border: none;
+  background: transparent;
+  padding: 0 0.25rem;
   color: #aaa;
   font-size: 28px;
   font-weight: bold;
@@ -617,4 +620,26 @@ textarea {
 
 .derived-line:has(output:empty) {
   display: none;
+}
+
+.input-with-actions textarea {
+  flex: 1;
+  min-width: 0;
+  border: none;
+}
+
+.input-with-actions .clear-form-text-btn {
+  position: static;
+  align-self: flex-start;
+}
+
+.input-with-actions:has(.highlight-input) {
+  border-color: #ea4335;
+}
+
+/* the suggestions hang below the whole field */
+.input-with-actions .autocomplete-container {
+  top: 100%;
+  left: 0;
+  width: 100%;
 }

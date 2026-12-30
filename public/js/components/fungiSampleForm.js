@@ -208,6 +208,13 @@ class FungiSampleForm {
       this.focusNextField(e.target);
     });
 
+    // a field that gets a value loses its error
+    for (const type of ['input', 'change']) {
+      this.form.addEventListener(type, ({ target }) => {
+        if (target.value.trim()) this.clearErrors(target.closest('.form-group'));
+      });
+    }
+
     // Cancel button
     this.cancelBtn.addEventListener('click', (e) => {
       e.preventDefault();
@@ -404,10 +411,7 @@ class FungiSampleForm {
 
   // Validate form data
   validateForm() {
-    // Clear previous error messages
-    const errorElements = this.form.querySelectorAll('.error-message');
-    errorElements.forEach(el => el.remove());
-    this.form.querySelectorAll('.highlight-input').forEach(el => el.classList.remove('highlight-input'));
+    this.clearErrors();
 
     let isValid = true;
 
@@ -442,35 +446,20 @@ class FungiSampleForm {
     errorElement.className = 'error-message';
     errorElement.textContent = message;
 
-    // Insert error message after input
-    inputElement.parentNode.insertBefore(errorElement, inputElement.nextSibling);
-
-    // Highlight input
-    inputElement.classList.toggle('highlight-input', true);
-
-    // Add event listener to clear error when input changes
-    const clearError = () => {
-      if (errorElement.parentNode) {
-        errorElement.remove();
-        inputElement.classList.toggle('highlight-input', false);
-        inputElement.removeEventListener('input', clearError);
-      }
-    };
-
-    inputElement.addEventListener('input', clearError);
+    // below the field, outside the border that holds its buttons
+    (inputElement.closest('.input-with-actions') || inputElement).after(errorElement);
+    inputElement.classList.add('highlight-input');
   }
 
-  // Show message
+  // Remove the errors of one form group, or of the whole form
+  clearErrors(container = this.form) {
+    container.querySelectorAll('.error-message').forEach(el => el.remove());
+    container.querySelectorAll('.highlight-input').forEach(el => el.classList.remove('highlight-input'));
+  }
+
   showMessage(type, message) {
     // Check if message container exists
     let messageContainer = document.getElementById('form-message');
-
-    // Create if not exists
-    if (!messageContainer) {
-      messageContainer = document.createElement('div');
-      messageContainer.id = 'form-message';
-      document.body.appendChild(messageContainer);
-    }
 
     // Set message
     messageContainer.textContent = message;
@@ -488,8 +477,10 @@ class FungiSampleForm {
     messageContainer.classList.add('sample-form-msg-container');
 
     // Clear message after delay
-    setTimeout(() => {
-      messageContainer.remove();
+    clearTimeout(this.messageTimer); // an earlier message must not cut this one short
+    this.messageTimer = setTimeout(() => {
+      messageContainer.textContent = '';
+      messageContainer.className = '';
     }, 3000);
   }
 
@@ -549,13 +540,11 @@ class FungiSampleForm {
     // Reset exsiccata code visibility
     this.sampleInfo.classList.add('hidden');
 
-    this.nameInput.classList.toggle('highlight-input', false);
     this.showClearButtonIfNeeded('taxonName');
 
-    // Clear any error styling
+    this.clearErrors();
     for (const field in this.formFields) {
       if (this.formFields[field]) {
-        this.formFields[field].classList.toggle('highlight-input', false);
         this.showClearButtonIfNeeded(field);
       }
     }

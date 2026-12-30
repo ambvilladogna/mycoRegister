@@ -123,12 +123,13 @@
         <div id="app-container" class="app-container hidden">
             <!-- Form for adding/editing fungi -->
             <!-- Modal Container -->
+            <div id="form-message" role="status" aria-live="polite"></div>
             <div id="fungi-sample-modal" class="modal hidden">
                 <!-- Modal Content -->
                 <div class="large-form-modal-content">
                     <div class="modal-header">
                         <h2 id="form-title">Aggiungi un nuovo campione</h2>
-                        <span class="close-modal">&times;</span>
+                        <button type="button" class="close-modal" aria-label="Chiudi">&times;</button>
                     </div>
                     <div class="modal-body">
                         <form id="fungi-sample-form" novalidate>
@@ -137,36 +138,42 @@
                                 <h3>Raccolta</h3>
                                 <div class="form-row">
                                     <div class="form-group">
-                                        <label for="collectionDate">Rilevazione*</label>
+                                        <label for="collectionDate">Data*</label>
                                         <input type="date" id="collectionDate" name="collectionDate" required>
                                     </div>
                                     <div class="form-group">
                                         <label for="collector">Raccoglitore*</label>
-                                        <input type="text" id="collector" name="collector" required>
-                                        <button type="button" id="clear-collector"
-                                            class="clear-form-input-btn hidden">&times;</button>
+                                        <div class="input-with-actions">
+                                            <input type="text" id="collector" name="collector" required>
+                                            <button type="button" aria-label="Cancella Raccoglitore" id="clear-collector"
+                                                class="clear-form-input-btn hidden">&times;</button>
+                                        </div>
                                     </div>
                                 </div>
                                 <div class="form-row">
                                     <div class="form-group">
                                         <label for="locality">Località*</label>
-                                        <input type="text" id="locality" name="locality" required>
-                                        <button type="button" id="clear-locality"
-                                            class="clear-form-input-btn hidden">&times;</button>
+                                        <div class="input-with-actions">
+                                            <input type="text" id="locality" name="locality" required>
+                                            <button type="button" aria-label="Cancella Località" id="clear-locality"
+                                                class="clear-form-input-btn hidden">&times;</button>
+                                        </div>
                                     </div>
                                 </div>
                                 <div class="form-row">
                                     <div class="form-group">
-                                        <label for="localityElevation">Altezza</label>
-                                        <input type="text" id="localityElevation" name="localityElevation">
-                                        <button type="button" id="clear-localityElevation"
-                                            class="clear-form-input-btn hidden">&times;</button>
+                                        <label for="localityElevation">Quota (m s.l.m.)</label>
+                                        <div class="input-with-actions">
+                                            <input type="text" id="localityElevation" name="localityElevation" inputmode="numeric">
+                                            <button type="button" aria-label="Cancella Quota (m s.l.m.)" id="clear-localityElevation"
+                                                class="clear-form-input-btn hidden">&times;</button>
+                                        </div>
                                     </div>
                                     <div class="form-group">
                                         <label for="localityCoordinates">Coordinate</label>
                                         <div class="input-with-actions">
-                                            <input type="text" id="localityCoordinates" name="localityCoordinates" placeholder="e.g., 45.123, -122.456">
-                                            <button type="button" id="clear-localityCoordinates"
+                                            <input type="text" id="localityCoordinates" name="localityCoordinates" placeholder="es. 45.912345, 9.912345">
+                                            <button type="button" id="clear-localityCoordinates" aria-label="Cancella Coordinate"
                                                 class="clear-form-input-btn hidden">&times;</button>
                                             <button type="button" id="captureGPS" class="field-action-btn" title="Usa la mia posizione"
                                                 aria-label="Usa la mia posizione">📍</button>
@@ -176,9 +183,11 @@
                                 <div class="form-row">
                                     <div class="form-group">
                                         <label for="determiner">Determinatore</label>
-                                        <input type="text" id="determiner" name="determiner">
-                                        <button type="button" id="clear-determiner"
-                                            class="clear-form-input-btn hidden">&times;</button>
+                                        <div class="input-with-actions">
+                                            <input type="text" id="determiner" name="determiner">
+                                            <button type="button" aria-label="Cancella Determinatore" id="clear-determiner"
+                                                class="clear-form-input-btn hidden">&times;</button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -189,9 +198,11 @@
                                 <div class="form-row">
                                     <div class="form-group">
                                         <label for="taxonName">Nome scientifico*</label>
-                                        <input type="text" id="taxonName" name="taxonName" class="italic" required placeholder="Genere specie">
-                                        <button type="button" id="clear-taxonName"
-                                            class="clear-form-input-btn hidden">&times;</button>
+                                        <div class="input-with-actions">
+                                            <input type="text" id="taxonName" name="taxonName" class="italic" required placeholder="Genere specie">
+                                            <button type="button" aria-label="Cancella Nome scientifico" id="clear-taxonName"
+                                                class="clear-form-input-btn hidden">&times;</button>
+                                        </div>
                                         <p class="derived-line">Autore: <output id="authority"></output></p>
                                         <p class="derived-line">Nome corrente: <output id="currentName"></output></p>
                                     </div>
@@ -199,27 +210,33 @@
                                 <div class="form-row">
                                     <div class="form-group">
                                         <label for="habitat">Habitat*</label>
-                                        <input type="text" id="habitat" name="habitat" required>
-                                        <button type="button" id="clear-habitat"
-                                            class="clear-form-input-btn hidden">&times;</button>
+                                        <div class="input-with-actions">
+                                            <input type="text" id="habitat" name="habitat" required>
+                                            <button type="button" aria-label="Cancella Habitat" id="clear-habitat"
+                                                class="clear-form-input-btn hidden">&times;</button>
+                                        </div>
                                     </div>
                                 </div>
                                 <div class="hidden" id="sampleInfo">
                                     <div class="form-row">
                                         <div class="form-group">
                                             <label for="exsiccataCode">Riferimento all'archivio Exsiccata</label>
-                                            <input type="text" id="exsiccataCode" name="exsiccataCode">
-                                            <button type="button" id="clear-exsiccataCode"
-                                                class="clear-form-input-btn hidden">&times;</button>
+                                            <div class="input-with-actions">
+                                                <input type="text" id="exsiccataCode" name="exsiccataCode">
+                                                <button type="button" aria-label="Cancella Riferimento all'archivio Exsiccata" id="clear-exsiccataCode"
+                                                    class="clear-form-input-btn hidden">&times;</button>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="form-row">
                                     <div class="form-group full-width">
                                         <label for="notes">Note</label>
-                                        <textarea id="notes" name="notes" rows="4"></textarea>
-                                        <button type="button" id="clear-notes"
-                                            class="clear-form-text-btn hidden">&times;</button>
+                                        <div class="input-with-actions">
+                                            <textarea id="notes" name="notes" rows="4"></textarea>
+                                            <button type="button" aria-label="Cancella Note" id="clear-notes"
+                                                class="clear-form-text-btn hidden">&times;</button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

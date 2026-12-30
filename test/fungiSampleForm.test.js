@@ -85,4 +85,16 @@ describe('sample form', () => {
         assert.ok(enter.defaultPrevented);
         assert.equal(window.document.activeElement, field('locality'));
     });
+    it('drops the errors when a field is filled and when the form is reopened', async () => {
+        form.openModal();
+        const errors = () => window.document.querySelectorAll('.error-message').length;
+        await form.handleSubmit();
+        const all = errors();
+        field('collector').value = 'Anna';
+        field('collector').dispatchEvent(new window.Event('change', { bubbles: true }));
+        assert.equal(errors(), all - 1);
+        form.resetForm();
+        form.openModal();
+        assert.equal(errors(), 0);
+    });
 });
